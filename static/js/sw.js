@@ -1,10 +1,12 @@
-const CACHE_NAME = 'airupi-cache-v3';
+const CACHE_NAME = 'airupi-cache-v4';
 const ASSETS = [
   '/',
   '/manifest.json',
   '/static/js/qrcode.min.js',
   '/static/js/jsQR.min.js',
-  '/static/js/nacl-fast.min.js'
+  '/static/js/nacl-fast.min.js',
+  '/static/icons/icon-192.png',
+  '/static/icons/icon-512.png'
 ];
 
 // Install: pre-cache core assets
@@ -16,7 +18,7 @@ self.addEventListener('install', (e) => {
   );
 });
 
-// Activate: clean up old caches
+// Activate: clean up old caches immediately
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) =>
@@ -27,7 +29,7 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Fetch: network-first for API, cache-first for static assets
+// Fetch: network-first for API and HTML navigation, cache-first for static assets
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
 
@@ -37,12 +39,27 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Cache-first for everything else (static assets, HTML shell)
+  // Network-first for HTML shell navigation requests to prevent serving stale versions
+  if (e.request.mode === 'navigate' || url.pathname === '/') {
+    e.respondWith(
+      fetch(e.request)
+        .then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(e.request).then((cached) => cached || caches.match('/')))
+    );
+    return;
+  }
+
+  // Cache-first for static assets (JS, icons, manifest), falling back to network
   e.respondWith(
     caches.match(e.request).then((cached) => {
       if (cached) return cached;
       return fetch(e.request).then((response) => {
-        // Cache successful GET responses
         if (response.ok && e.request.method === 'GET') {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));

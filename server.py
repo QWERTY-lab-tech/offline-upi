@@ -194,7 +194,7 @@ def auth_login():
         return jsonify(error="Username and password required"), 400
 
     conn = get_db()
-    user_row = conn.execute("SELECT * FROM users WHERE username = ? OR vpa = ?", (username, username)).fetchone()
+    user_row = conn.execute("SELECT * FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(vpa) = LOWER(?)", (username, username)).fetchone()
     conn.close()
 
     if not user_row or not check_password_hash(user_row["password_hash"], password):

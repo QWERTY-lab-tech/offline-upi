@@ -12,6 +12,7 @@ class SyncTests(unittest.TestCase):
         os.environ["AIRUPI_SYNC_DB"] = os.path.join(cls.tmp.name, "sync.db")
         import server
         cls.server = server
+        cls.server.init_sync_db()
         cls.client = server.app.test_client()
 
     @classmethod

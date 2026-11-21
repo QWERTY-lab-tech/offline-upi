@@ -23,7 +23,7 @@
 
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-    [hidden] { display: none !important; }
+    [hidden], .hidden { display: none !important; }
     
     :root {
       --fd: "Plus Jakarta Sans", system-ui, sans-serif;
@@ -727,7 +727,7 @@
   <!-- ================================================================= -->
   <!-- MODAL: VERIFIED SUCCESS MODAL -->
   <!-- ================================================================= -->
-  <div id="successModal" class="modal-overlay hidden">
+  <div id="successModal" class="modal-overlay hidden" onclick="if(event.target===this) dismissSuccessAndResume()">
     <div class="modal-card" style="text-align: center;">
       <div style="font-size: 42px; color: var(--ok); margin-bottom: 6px;">✓</div>
       <h2 style="color: var(--ok); font-size: 20px; margin-bottom: 4px;">SIGNATURE VERIFIED OFFLINE</h2>
@@ -891,10 +891,15 @@
 
     // --- 6. Account Switching & Authentication ---
     function toggleAccountModal() {
-      document.getElementById('accountModal').classList.toggle('hidden');
+      const modal = document.getElementById('accountModal');
+      modal.classList.toggle('hidden');
+      const errEl = document.getElementById('loginErrorMsg');
+      if (errEl) errEl.innerText = '';
     }
 
     async function quickLogin(username, password) {
+      const errEl = document.getElementById('loginErrorMsg');
+      if (errEl) errEl.innerText = '';
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
@@ -911,7 +916,7 @@
           triggerAutoSync('merchant');
           navGo(currentUser.role === 'merchant' ? 'qr' : currentUser.role === 'admin' ? 'admin' : 'home');
         } else {
-          alert('Login failed: ' + (data.error || 'Server error'));
+          if (errEl) errEl.innerText = data.error || 'Login failed';
         }
       } catch (err) {
         // Offline fallback for known seeded demo accounts
@@ -919,14 +924,17 @@
           sender: { username: "sender", name: "Aarav Sharma (Sender)", vpa: "sender@airupi", role: "sender", balance: 15000 },
           receiver: { username: "receiver", name: "Priya Patel (Receiver)", vpa: "receiver@airupi", role: "receiver", balance: 5000 },
           merchant: { username: "merchant", name: "Kiran Supermarket", vpa: "merchant@airupi", role: "merchant", balance: 50000 },
-          admin: { username: "admin", name: "NPCI Switch Admin", vpa: "admin@airupi", role: "admin", balance: 0 }
+          admin: { username: "admin", name: "NPCI Switch Admin", vpa: "admin@airupi", role: "admin", balance: 0 },
+          rishi: { username: "rishi", name: "Rishi (Demo Payer)", vpa: "rishi@airupi", role: "sender", balance: 10000 }
         };
         if (demoDefaults[username]) {
           currentUser = demoDefaults[username];
           localStorage.setItem('airupi_auth_user', JSON.stringify(currentUser));
           updateProfileUI();
           toggleAccountModal();
-          navGo('home');
+          navGo(currentUser.role === 'merchant' ? 'qr' : currentUser.role === 'admin' ? 'admin' : 'home');
+        } else {
+          if (errEl) errEl.innerText = 'Server unreachable (offline)';
         }
       }
     }
@@ -1164,10 +1172,16 @@
     }
 
     function simulateScanLatestVoucher() {
-      if (!latestMintedVoucher) {
-        return alert("No voucher minted yet in this session. Go to 'Pay' tab and mint one first!");
+      let v = latestMintedVoucher;
+      if (!v) {
+        const pLedger = getLocalLedger('payer');
+        if (pLedger && pLedger.length > 0) v = pLedger[0];
       }
-      processScannedQr(JSON.stringify(latestMintedVoucher));
+      if (!v) {
+        alert("No voucher minted yet. Go to 'Pay' tab and mint one first!");
+        return;
+      }
+      processScannedQr(JSON.stringify(v));
     }
 
     function processScannedQr(text) {

@@ -1,0 +1,9 @@
+# Developer handoff · Team PayPals
+
+`templates/index.html` contains the PWA logic and UI. `server.py` validates version 1 vouchers, records separate payer and merchant observations, and exposes reconciliation. `static/js/sw.js` caches the shell and bundled libraries. `npci_server.py`, `payer.py`, and `merchant_pos.py` are a **separate, incompatible** Python demonstration; escrow issuance and settlement have been disabled pending redesign.
+
+Voucher fields: `v="1"`, string `payer` and `payee`, positive integer whole-INR `amt` (maximum 1,000,000), positive safe integer `n` and Unix seconds `t`, base64 32-byte Ed25519 `pub`, base64 64-byte `sig`. Sign UTF-8 `payer|payee|amt|n|t`. `devId` is optional metadata and is not signed. Identity is full base64 public key plus colon plus nonce. Never use metadata to determine funding or merchant authorization.
+
+The sync API accepts `{deviceId,records:[...]}` with at most 100 records and returns `{results:[{identity,status,reason?}]}`. Status is `received`, `already_received`, `conflict`, or `rejected`. Retry `received` safely after a lost response. Reconciliation returns `reconciled`, `missing_payer`, `missing_merchant`, or `conflict`; it does not settle funds. Existing SQLite tables `payer_transactions` and `merchant_transactions` have unique `(pub_key,nonce)` constraints. Legacy rows in existing databases predate signature validation and must not be interpreted as validated funds.
+
+Two developers can split work by assigning the browser UI and camera flow to one person and Flask protocol/tests to another. Agree on voucher schema and API response changes before editing both. Future extension points: a dedicated invoice QR module; bank-signed escrow with authenticated enrollment and per-allowance accounting; fraud/conflict reporting; receipt export; accessibility and language strings. Run `python -m unittest test_secure_sync` and browser offline checks for every protocol change.

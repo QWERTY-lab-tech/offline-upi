@@ -1,4 +1,4 @@
-const CACHE_NAME = 'airupi-cache-v2';
+const CACHE_NAME = 'airupi-cache-v3';
 const ASSETS = [
   '/',
   '/manifest.json',

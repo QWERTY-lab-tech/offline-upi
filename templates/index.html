@@ -287,7 +287,7 @@
     <div id="payerView" style="display: flex; flex-direction: column; gap: 14px;">
       <div class="escrow-pill">
         <div>
-          <div style="font-size: 10px; font-weight: 700; color: var(--text-muted);">ESCROW BALANCE</div>
+          <div style="font-size: 10px; font-weight: 700; color: var(--text-muted);">SIMULATED DEMO BALANCE · NOT BANK ESCROW</div>
           <div style="font-size: 20px; font-weight: 800; color: var(--text); margin-top: 2px;">₹<span id="escrowBalDisplay">10,000</span></div>
         </div>
         <span style="font-size: 10px; padding: 4px 8px; border-radius: 6px; background: rgba(56, 189, 248, 0.1); color: var(--accent); border: 1px solid var(--border);" class="mono">RESERVE</span>
@@ -299,6 +299,7 @@
       </div>
 
       <button class="btn-main" onclick="generateVoucher()">MINT OFFLINE VOUCHER</button>
+      <button class="btn-sub" onclick="redisplayVoucher()">SHOW LATEST VOUCHER</button>
       <div id="qrcode"></div>
     </div>
 
@@ -335,8 +336,8 @@
   <div id="successModal" class="modal-overlay hidden">
     <div class="modal-card">
       <div style="font-size: 40px; margin-bottom: 8px;">✓</div>
-      <h3 style="color: var(--success); font-size: 18px; margin-bottom: 4px;">PAYMENT VERIFIED</h3>
-      <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">ED25519 AIR-GAP SIGNATURE VALID</p>
+      <h3 style="color: var(--success); font-size: 18px; margin-bottom: 4px;">SIGNATURE VERIFIED OFFLINE</h3>
+      <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Receipt saved locally. No bank payment is confirmed.</p>
 
       <div style="background: var(--sub-card); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 20px; text-align: left;" class="mono">
         <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
@@ -435,10 +436,19 @@
       localStorage.setItem(key, JSON.stringify(ledger));
     }
 
-    let knownNonces = new Set(JSON.parse(localStorage.getItem('airupi_seen_nonces') || '[]'));
+    const txIdentity = tx => `${tx.pub}:${tx.n}`;
+    const syncBusy = {payer: false, merchant: false};
+
+    let knownNonces = new Set(JSON.parse(localStorage.getItem('airupi_seen_full_ids') || '[]'));
+    // Migrate accepted identities from existing receipts; legacy prefix keys cannot
+    // identify a full payer key, but the saved receipts can.
+    for (const tx of getLocalLedger('merchant')) {
+      if (typeof tx.pub === 'string' && Number.isSafeInteger(tx.n)) knownNonces.add(txIdentity(tx));
+    }
+    localStorage.setItem('airupi_seen_full_ids', JSON.stringify([...knownNonces]));
 
     function persistNonces() {
-      localStorage.setItem('airupi_seen_nonces', JSON.stringify([...knownNonces]));
+      localStorage.setItem('airupi_seen_full_ids', JSON.stringify([...knownNonces]));
     }
 
     // --- 5. Role Switcher ---
@@ -462,6 +472,7 @@
 
     // --- 6. Render Ledger ---
     function renderLedger(role) {
+      const safe = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
       const listEl = document.getElementById('unifiedLedgerList');
       if (!listEl) return;
       const ledger = getLocalLedger(role);
@@ -476,7 +487,8 @@
         const sign = isPayer ? "-" : "+";
         const color = isPayer ? "var(--danger)" : "var(--success)";
         const counterparty = isPayer ? (tx.payee || "merchant@airupi") : (tx.payer || "payer@airupi");
-        const syncBadge = tx.synced 
+        const syncBadge = tx.syncStatus === 'conflict' || tx.syncStatus === 'rejected'
+          ? `<span style="color: var(--danger);">${safe(tx.syncStatus.toUpperCase())}</span>` : tx.synced
           ? `<span style="color: #38bdf8; font-size: 9px; padding: 2px 6px; background: rgba(56,189,248,0.1); border-radius: 4px;">RECEIVED ✓</span>` 
           : `<span style="color: #f59e0b; font-size: 9px; padding: 2px 6px; background: rgba(245,158,11,0.1); border-radius: 4px;">OFFLINE ⏳</span>`;
 
@@ -484,14 +496,14 @@
           <div class="ledger-item mono">
             <div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <b style="color: ${color}; font-size: 13px;">${sign}₹${tx.amt}</b>
+                <b style="color: ${color}; font-size: 13px;">${sign}₹${safe(tx.amt)}</b>
                 ${syncBadge}
               </div>
               <div style="font-size: 10px; color: var(--text-muted); margin-top: 3px;">
-                Party: <span style="color: var(--text-secondary);">${counterparty}</span>
+                Party: <span style="color: var(--text-secondary);">${safe(counterparty)}</span>
               </div>
               <div style="font-size: 9px; color: var(--text-muted);">
-                Target: ${tx.targetDeviceId || "SCAN_OPTICAL"} | Nonce #${tx.n}
+                Target: ${safe(tx.targetDeviceId || "SCAN_OPTICAL")} | Nonce #${safe(tx.n)}
               </div>
             </div>
             <div style="text-align: right; font-size: 10px; color: var(--text-muted);">
@@ -503,6 +515,8 @@
     }
 
     function clearCurrentRoleLedger() {
+      if (getLocalLedger(activeRole).some(tx => !tx.synced)) return alert('Cannot clear receipts that have not been accepted by the sync server.');
+      if (!confirm('Clear displayed history? Replay protection remains.')) return;
       saveLocalLedger(activeRole, []);
       // NOTE: knownNonces is never cleared — replay protection persists
       renderLedger(activeRole);
@@ -511,10 +525,16 @@
     // --- 7. Payer: Voucher Generator ---
     function generateVoucher() {
       const amtInput = document.getElementById('txAmount');
-      const amount = parseInt(amtInput.value, 10);
+      const amount = Number(amtInput.value);
 
-      if (isNaN(amount) || amount <= 0) return alert("Enter valid amount");
+      if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 1000000) return alert("Enter a whole INR amount from 1 to 1,000,000");
       if (amount > balance) return alert("Insufficient escrow balance");
+      const latest = getLocalLedger('payer')[0];
+      if (latest && !latest.synced && latest.amt === amount && Date.now()/1000 - latest.t < 60 &&
+          !confirm('A voucher for this amount was issued in the last minute. Issue another?')) {
+        redisplayVoucher();
+        return;
+      }
 
       currentNonce += 1;
       balance -= amount;
@@ -539,20 +559,26 @@
         sig: btoa(String.fromCharCode(...sig))
       };
 
-      const qrContainer = document.getElementById("qrcode");
-      qrContainer.innerHTML = "";
-      new QRCode(qrContainer, {
-        text: JSON.stringify(voucher),
-        width: 220,
-        height: 220,
-        correctLevel: QRCode.CorrectLevel.M
-      });
+      showVoucher(voucher);
 
       const pLedger = getLocalLedger('payer');
       pLedger.unshift({ ...voucher, targetDeviceId: "MERCHANT_TERMINAL", synced: false });
       saveLocalLedger('payer', pLedger);
       renderLedger('payer');
       triggerAutoSync('payer');
+    }
+
+    function showVoucher(voucher) {
+      const qrContainer = document.getElementById('qrcode');
+      qrContainer.replaceChildren();
+      new QRCode(qrContainer, {text: JSON.stringify(voucher), width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M});
+    }
+
+    function redisplayVoucher() {
+      const latest = getLocalLedger('payer')[0];
+      if (!latest) return alert('No issued voucher yet');
+      if (Date.now()/1000 - latest.t > 600) alert('This voucher is older than ten minutes and the merchant will reject it.');
+      showVoucher(latest);
     }
 
     // --- 8. Merchant: Optical Scanner State Machine ---
@@ -635,10 +661,12 @@
         const v = JSON.parse(text);
 
         // Strict payload validation
-        if (!v.v || !v.payer || !v.payee || !v.pub || !v.sig) return;
-        if (typeof v.amt !== 'number' || v.amt <= 0 || !Number.isInteger(v.amt)) return;
-        if (typeof v.n !== 'number' || v.n <= 0 || !Number.isInteger(v.n)) return;
-        if (typeof v.t !== 'number' || v.t <= 0) return;
+        if (v.v !== '1' || typeof v.payer !== 'string' || typeof v.payee !== 'string' ||
+            !v.payer || !v.payee || v.payer.length > 100 || v.payee.length > 100 ||
+            v.payer.includes('|') || v.payee.includes('|') || typeof v.pub !== 'string' || typeof v.sig !== 'string') return;
+        if (!Number.isSafeInteger(v.amt) || v.amt <= 0 || v.amt > 1000000) return;
+        if (!Number.isSafeInteger(v.n) || v.n <= 0) return;
+        if (!Number.isSafeInteger(v.t) || v.t <= 0) return;
 
         const banner = document.getElementById('verdictBanner');
 
@@ -650,7 +678,7 @@
           banner.style.background = "var(--danger-bg)";
           banner.style.border = "1px solid var(--danger)";
           banner.style.color = "var(--danger)";
-          banner.innerHTML = `⚠ EXPIRED OR FUTURE VOUCHER (t=${v.t})`;
+          banner.textContent = `⚠ EXPIRED OR FUTURE VOUCHER (t=${v.t})`;
           clearTimeout(cooldownTimer);
           cooldownTimer = setTimeout(() => {
             banner.classList.add('hidden');
@@ -660,8 +688,7 @@
         }
 
         // Use pubkey prefix + nonce as replay key (handles multiple payer devices)
-        const pubPrefix = v.pub.substring(0, 12);
-        const nonceKey = `${pubPrefix}:${v.n}`;
+        const nonceKey = txIdentity(v);
 
         // Check for double-spend
         if (knownNonces.has(nonceKey)) {
@@ -670,7 +697,7 @@
           banner.style.background = "var(--danger-bg)";
           banner.style.border = "1px solid var(--danger)";
           banner.style.color = "var(--danger)";
-          banner.innerHTML = `⚠ DOUBLE-SPEND DETECTED! (Nonce #${v.n} already settled)`;
+          banner.textContent = `⚠ DOUBLE-SPEND DETECTED! (Nonce #${v.n} already settled)`;
           if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
 
           clearTimeout(cooldownTimer);
@@ -694,7 +721,7 @@
           banner.style.background = "var(--danger-bg)";
           banner.style.border = "1px solid var(--danger)";
           banner.style.color = "var(--danger)";
-          banner.innerHTML = "⚠ MALFORMED SIGNATURE OR KEY!";
+          banner.textContent = "⚠ MALFORMED SIGNATURE OR KEY!";
           setTimeout(() => {
             banner.classList.add('hidden');
             isScanningLocked = false;
@@ -708,7 +735,7 @@
           banner.style.background = "var(--danger-bg)";
           banner.style.border = "1px solid var(--danger)";
           banner.style.color = "var(--danger)";
-          banner.innerHTML = "⚠ INVALID KEY OR SIGNATURE LENGTH!";
+          banner.textContent = "⚠ INVALID KEY OR SIGNATURE LENGTH!";
           setTimeout(() => {
             banner.classList.add('hidden');
             isScanningLocked = false;
@@ -724,7 +751,7 @@
           banner.style.background = "var(--danger-bg)";
           banner.style.border = "1px solid var(--danger)";
           banner.style.color = "var(--danger)";
-          banner.innerHTML = "⚠ INVALID SIGNATURE!";
+          banner.textContent = "⚠ INVALID SIGNATURE!";
           setTimeout(() => {
             banner.classList.add('hidden');
             isScanningLocked = false;
@@ -738,12 +765,11 @@
         playSuccessChime();
         if (navigator.vibrate) navigator.vibrate(200);
 
-        knownNonces.add(nonceKey);
-        persistNonces();
-
         const mLedger = getLocalLedger('merchant');
         mLedger.unshift({ ...v, targetDeviceId: CURRENT_DEVICE_ID, synced: false });
         saveLocalLedger('merchant', mLedger);
+        knownNonces.add(nonceKey);
+        persistNonces();
         renderLedger('merchant');
         triggerAutoSync('merchant');
 
@@ -789,8 +815,8 @@
         return;
       }
 
-      const ledger = getLocalLedger(role);
-      const unsynced = ledger.filter(tx => !tx.synced);
+      if (syncBusy[role]) return;
+      const unsynced = getLocalLedger(role).filter(tx => !tx.synced).slice(0, 100);
       if (unsynced.length === 0) {
         updateNetworkBadge(true);
         return;
@@ -798,6 +824,7 @@
 
       const endpoint = role === 'payer' ? '/api/sync/payer' : '/api/sync/merchant';
 
+      syncBusy[role] = true;
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 2500);
@@ -812,9 +839,12 @@
 
         if (res.ok) {
           const data = await res.json();
-          if (data && data.status === "RECEIVED" && Array.isArray(data.synced)) {
-            const syncedNonces = new Set(data.synced);
-            const updated = ledger.map(tx => syncedNonces.has(tx.n) ? { ...tx, synced: true } : tx);
+          if (data && Array.isArray(data.results)) {
+            const statuses = new Map(data.results.map(result => [result.identity, result.status]));
+            const updated = getLocalLedger(role).map(tx => {
+              const status = statuses.get(txIdentity(tx));
+              return status ? { ...tx, synced: status === 'received' || status === 'already_received', syncStatus: status } : tx;
+            });
             saveLocalLedger(role, updated);
             renderLedger(role);
             updateNetworkBadge(true);
@@ -828,6 +858,8 @@
         }
       } catch (err) {
         updateNetworkBadge(false);
+      } finally {
+        syncBusy[role] = false;
       }
     }
 
@@ -835,7 +867,7 @@
       const badge = document.getElementById('networkStatusBadge');
       if (!badge) return;
       if (isOnline) {
-        badge.innerText = "ONLINE: RECEIVED";
+        badge.innerText = "ONLINE: SYNC READY";
         badge.style.background = "rgba(16,185,129,0.15)";
         badge.style.color = "var(--success)";
         badge.style.border = "1px solid var(--success)";

@@ -1,0 +1,12 @@
+.recovery/
+.venv/
+__pycache__/
+*.pyc
+*.db
+*.db-shm
+*.db-wal
+*.local.key
+bank_private.key
+bank_pub.key
+payer_wallet.json
+merchant_receipts.json

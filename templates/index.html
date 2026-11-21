@@ -1,370 +1,755 @@
-<!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<!doctype html>
+<html lang="en" data-t="d">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#38bdf8" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="manifest" href="/manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="/static/icons/icon-192.png" />
-  <title>AirUPI | Zero-RF Optical Payments</title>
-  
-  <!-- Cryptographic, Optical & QR Libraries -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+  <title>Air UPI · Zero-RF Optical Payments</title>
+
+  <!-- Cryptographic, Optical & QR Libraries (Local PWA Bundle) -->
   <script src="/static/js/nacl-fast.min.js"></script>
   <script src="/static/js/jsQR.min.js"></script>
   <script src="/static/js/qrcode.min.js"></script>
 
-  <style>
-    :root[data-theme="dark"] {
-      --bg: #090d16;
-      --card-bg: #0f172a;
-      --sub-card: #060911;
-      --border: #1e293b;
-      --text: #f8fafc;
-      --text-muted: #64748b;
-      --text-secondary: #94a3b8;
-      --accent: #38bdf8;
-      --accent-glow: rgba(56, 189, 248, 0.15);
-      --success: #10b981;
-      --danger: #f43f5e;
-      --danger-bg: rgba(244, 63, 94, 0.15);
-      --input-bg: #020617;
-    }
+  <!-- Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&family=DM+Sans:wght@500;700&family=Red+Hat+Mono:wght@500;600&display=swap">
 
-    :root[data-theme="light"] {
-      --bg: #f8fafc;
-      --card-bg: #ffffff;
-      --sub-card: #f1f5f9;
-      --border: #cbd5e1;
-      --text: #0f172a;
-      --text-muted: #64748b;
-      --text-secondary: #334155;
-      --accent: #0284c7;
-      --accent-glow: rgba(2, 132, 199, 0.1);
-      --success: #059669;
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    
+    :root {
+      --fd: "Plus Jakarta Sans", system-ui, sans-serif;
+      --fb: "DM Sans", system-ui, sans-serif;
+      --fm: "Red Hat Mono", ui-monospace, monospace;
+      --bg: #f3f5fb;
+      --cd: rgba(255, 255, 255, 0.82);
+      --tx: #0f172a;
+      --mu: #617089;
+      --ln: rgba(227, 232, 242, 0.85);
+      --ac: #4f46e5;
+      --ab: #ffffff;
+      --ok: #047857;
       --danger: #e11d48;
       --danger-bg: rgba(225, 29, 72, 0.1);
-      --input-bg: #f8fafc;
+      --warn: #d97706;
+      --r: 20px;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    [data-t="d"] {
+      --bg: #090d1a;
+      --cd: rgba(18, 25, 48, 0.78);
+      --tx: #e8ecf8;
+      --mu: #8b95b3;
+      --ln: rgba(255, 255, 255, 0.12);
+      --ac: #6366f1;
+      --ab: #ffffff;
+      --ok: #34d399;
+      --danger: #f43f5e;
+      --danger-bg: rgba(244, 63, 94, 0.16);
+      --warn: #fbbf24;
+    }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background-color: var(--bg);
-      color: var(--text);
-      display: flex;
-      justify-content: center;
+      font: 14px/1.5 var(--fb);
+      background: radial-gradient(65% 55% at 10% 5%, rgba(99, 102, 241, 0.22), transparent),
+                  radial-gradient(55% 50% at 90% 15%, rgba(14, 165, 233, 0.18), transparent),
+                  radial-gradient(60% 60% at 50% 95%, rgba(236, 72, 153, 0.15), transparent),
+                  var(--bg);
+      background-attachment: fixed;
+      color: var(--tx);
       min-height: 100vh;
-      padding: 16px;
-      transition: background-color 0.2s, color 0.2s;
-    }
-
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-    .hidden { display: none !important; }
-    #merchantView { display: flex; flex-direction: column; gap: 14px; }
-
-    .app-card {
-      width: 100%;
-      max-width: 440px;
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
       display: flex;
       flex-direction: column;
-      gap: 16px;
     }
 
-    .top-bar {
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; border: 0; background: none; }
+    :focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
+    .mono { font-family: var(--fm); }
+
+    header {
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      gap: 8px;
+      padding: 14px 20px;
+      max-width: 820px;
+      width: 100%;
+      margin: 0 auto;
     }
-    .brand { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
-    .brand span { color: var(--accent); }
-
-    .theme-toggle-btn {
-      background: var(--sub-card);
-      border: 1px solid var(--border);
-      color: var(--text);
-      font-size: 11px;
-      padding: 5px 10px;
-      border-radius: 20px;
-      cursor: pointer;
-      font-weight: 600;
+    .brand {
+      font-family: var(--fd);
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      margin-right: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
     }
-
-    .role-switcher {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      background: var(--sub-card);
-      padding: 4px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      gap: 4px;
-    }
-    .role-btn {
-      background: transparent;
-      border: none;
-      color: var(--text-muted);
+    .brand span { color: var(--ac); }
+    .brand small {
+      font-size: 10px;
       font-weight: 700;
-      font-size: 13px;
-      padding: 8px 0;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-    .role-btn.active {
-      background: var(--card-bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      color: var(--mu);
+      background: var(--cd);
+      border: 1px solid var(--ln);
+      padding: 2px 6px;
+      border-radius: 99px;
+      letter-spacing: 0.05em;
     }
 
-    .banner-alert {
-      padding: 12px;
-      border-radius: 8px;
+    .pill {
+      border: 1px solid var(--ln);
+      border-radius: 99px;
+      padding: 5px 12px;
       font-size: 12px;
       font-weight: 700;
-      text-align: center;
+      background: var(--cd);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill.on { color: var(--ok); border-color: var(--ok); }
+    .pill.offline { color: var(--danger); border-color: var(--danger); background: var(--danger-bg); }
+
+    main {
+      padding: 4px 16px 110px;
+      max-width: 820px;
+      width: 100%;
+      margin: 0 auto;
+      flex: 1;
+    }
+    .v { display: grid; gap: 14px; }
+    h2 { font-family: var(--fd); font-size: 22px; font-weight: 800; letter-spacing: -0.03em; }
+    small { color: var(--mu); font-size: 12px; }
+
+    .cd {
+      background: var(--cd);
+      border: 1px solid var(--ln);
+      border-radius: var(--r);
+      padding: 18px;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.08);
     }
 
-    .escrow-pill {
-      background: var(--sub-card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
+    .hero {
+      background: linear-gradient(135deg, #4338ca, #0891b2);
+      color: #fff;
+      border: 0;
+      padding: 22px;
+      box-shadow: 0 20px 35px -15px rgba(67, 56, 202, 0.45);
+      position: relative;
+      overflow: hidden;
+    }
+    .hero small { color: rgba(255, 255, 255, 0.85); font-weight: 600; }
+    .hero h1 { font-family: var(--fd); font-size: clamp(32px, 8vw, 44px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; margin: 4px 0 8px; }
+    .hero .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.18);
+      padding: 4px 10px;
+      border-radius: 99px;
+      margin-top: 4px;
+    }
+    .hero .btn-hero {
+      background: #ffffff;
+      color: #3730a3;
+      border-radius: 99px;
+      padding: 8px 16px;
+      font-weight: 700;
+      font-size: 12px;
+      display: inline-block;
+      margin-top: 10px;
+    }
+
+    .qa {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 0 4px;
+      scrollbar-width: none;
+    }
+    .qa::-webkit-scrollbar { display: none; }
+    .qa button {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      background: var(--cd);
+      border: 1px solid var(--ln);
+      border-radius: 99px;
+      font-size: 13px;
+      font-weight: 700;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .qa i { font-style: normal; font-size: 16px; color: var(--ac); }
+
+    .seg {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      background: var(--cd);
+      border: 1px solid var(--ln);
+      border-radius: 99px;
+      max-width: 400px;
+      margin: 0 auto 6px;
+      width: 100%;
+    }
+    .seg button {
+      flex: 1;
+      padding: 8px 12px;
+      border-radius: 99px;
+      color: var(--mu);
+      font-size: 13px;
+      font-weight: 700;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+    .seg button.on {
+      background: var(--ac);
+      color: var(--ab);
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+    }
+
+    form { display: grid; gap: 14px; }
+    label { display: grid; gap: 6px; font-size: 12px; font-weight: 700; color: var(--mu); }
+    input, select {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--ln);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 14px;
+      color: var(--tx);
+      outline: none;
+    }
+    [data-t="l"] input, [data-t="l"] select { background: #ffffff; }
+    input:focus, select:focus { border-color: var(--ac); }
+
+    .btn {
+      background: var(--ac);
+      color: var(--ab);
+      border-radius: 14px;
+      padding: 13px 18px;
+      font-weight: 700;
+      font-size: 14px;
+      text-align: center;
+      box-shadow: 0 6px 16px rgba(99, 102, 241, 0.3);
+      cursor: pointer;
+    }
+    .btn-sub {
+      background: var(--cd);
+      border: 1px solid var(--ln);
+      color: var(--tx);
+      border-radius: 14px;
+      padding: 11px 16px;
+      font-weight: 700;
+      font-size: 13px;
+      text-align: center;
+    }
+    .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 99px; }
+
+    ul { list-style: none; padding: 0; }
+    li.tx-item {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--ln);
     }
+    li.tx-item:last-child { border: 0; }
 
-    .input-group { display: flex; flex-direction: column; gap: 6px; }
-    .input-group label { font-size: 11px; font-weight: 700; color: var(--text-muted); }
-    .input-field {
-      width: 100%;
-      background: var(--input-bg);
-      border: 1px solid var(--border);
-      padding: 12px;
-      border-radius: 8px;
-      color: var(--text);
-      font-size: 16px;
-      outline: none;
-    }
-    .input-field:focus { border-color: var(--accent); }
-
-    .btn-main {
-      width: 100%;
-      background: var(--accent);
-      color: #ffffff;
-      border: none;
-      padding: 14px;
-      border-radius: 8px;
-      font-weight: 700;
-      font-size: 14px;
-      cursor: pointer;
-      box-shadow: 0 4px 14px var(--accent-glow);
-    }
-    .btn-sub {
-      width: 100%;
-      background: var(--sub-card);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 12px;
-      border-radius: 8px;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-    }
-
-    #qrcode {
-      display: flex;
-      justify-content: center;
-      padding: 16px;
-      background: #ffffff;
-      border-radius: 12px;
-      margin: 12px auto 0;
-      width: fit-content;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.1);
-    }
-
-    .scanner-box {
-      position: relative;
-      width: 100%;
-      background: #000;
-      border-radius: 12px;
-      overflow: hidden;
+    .scan-box {
       aspect-ratio: 4/3;
-      border: 1px solid var(--border);
+      max-width: 320px;
+      width: 100%;
+      margin: 0 auto;
+      background: #000;
+      border-radius: 16px;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--ln);
       display: flex;
-      justify-content: center;
       align-items: center;
+      justify-content: center;
     }
     #webcamVideo { width: 100%; height: 100%; object-fit: cover; }
     .crosshair-overlay {
       position: absolute;
-      width: 180px;
-      height: 180px;
-      border: 2px dashed var(--accent);
-      border-radius: 12px;
+      width: 170px;
+      height: 170px;
+      border: 2px dashed var(--ac);
+      border-radius: 14px;
       pointer-events: none;
     }
+    .scan-line {
+      position: absolute;
+      left: 15%;
+      right: 15%;
+      height: 2px;
+      background: #5eead4;
+      box-shadow: 0 0 12px #5eead4;
+      animation: scanAnim 2.2s ease-in-out infinite alternate;
+    }
+    @keyframes scanAnim { from { top: 18%; } to { top: 82%; } }
 
-    .ledger-container {
-      background: var(--sub-card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
+    #qrcode-display {
+      background: #ffffff;
       padding: 14px;
-    }
-    .ledger-item {
+      border-radius: 16px;
+      max-width: 240px;
+      margin: 10px auto;
       display: flex;
-      justify-content: space-between;
+      justify-content: center;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+    }
+    #qrcode-display img, #qrcode-display canvas { max-width: 100%; height: auto; }
+
+    /* Floating Bottom Nav */
+    nav {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 14px;
+      width: max-content;
+      max-width: calc(100% - 24px);
+      background: var(--cd);
+      border: 1px solid var(--ln);
+      border-radius: 99px;
+      padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      gap: 6px;
       align-items: center;
-      padding: 10px 12px;
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 14px 35px -10px rgba(0, 0, 0, 0.25);
+      z-index: 50;
+    }
+    nav button {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
       font-size: 11px;
+      font-weight: 700;
+      color: var(--mu);
+      padding: 6px 12px;
+      border-radius: 99px;
+      transition: all 0.15s;
+    }
+    nav button.on {
+      color: var(--ac);
+      background: rgba(99, 102, 241, 0.14);
+    }
+    nav button.fab {
+      background: var(--ac);
+      color: var(--ab);
+      border-radius: 50%;
+      width: 52px;
+      height: 52px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      margin-top: -24px;
+      box-shadow: 0 10px 20px -6px var(--ac);
     }
 
+    /* Modals */
     .modal-overlay {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.7);
-      backdrop-filter: blur(4px);
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(6px);
       display: flex;
       justify-content: center;
       align-items: center;
       padding: 16px;
-      z-index: 1000;
+      z-index: 100;
     }
     .modal-card {
       width: 100%;
-      max-width: 360px;
-      background: var(--card-bg);
-      border: 2px solid var(--success);
-      border-radius: 16px;
-      padding: 24px;
+      max-width: 400px;
+      background: var(--cd);
+      border: 1px solid var(--ln);
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(25px);
+      -webkit-backdrop-filter: blur(25px);
+    }
+
+    /* Tables & Admin */
+    .table-wrap { overflow-x: auto; max-width: 100%; border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--ln); }
+    th { color: var(--mu); font-weight: 700; }
+
+    .user-pill-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 99px;
+      background: var(--cd);
+      border: 1px solid var(--ln);
+    }
+
+    .banner-alert {
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
       text-align: center;
-      box-shadow: 0 10px 40px rgba(16, 185, 129, 0.2);
     }
   </style>
 </head>
 <body>
 
-  <div class="app-card">
-    
-    <!-- Top Bar -->
-    <div class="top-bar">
-      <div class="brand">Air<span>UPI</span> <span style="font-size: 10px; font-weight: 500; color: var(--text-muted);" class="mono">ZERO-RF</span></div>
-      <button class="theme-toggle-btn mono" onclick="toggleTheme()" id="themeBtn">☀️ LIGHT</button>
-    </div>
+  <!-- Top Header Bar -->
+  <header>
+    <div class="brand">Air<span>UPI</span> <small>ZERO-RF</small></div>
+    <button class="pill" id="netPill">● Online</button>
+    <button class="user-pill-btn" id="userPill" onclick="toggleAccountModal()">👤 <span id="topUserName">Sender</span></button>
+    <button class="pill" id="themePill" aria-label="Toggle Theme">◐</button>
+  </header>
 
-    <!-- Network / Air-Gap Badge -->
-    <div style="display: flex; justify-content: space-between; align-items: center;">
-      <div style="display: flex; align-items: center; gap: 6px;">
-        <span id="syncIndicator" style="width: 8px; height: 8px; border-radius: 50%; background: #94a3b8;"></span>
-        <span style="font-size: 11px; color: var(--text-muted);" class="mono" id="deviceNodeIdDisplay">DEV-INIT</span>
-      </div>
-      <span id="networkStatusBadge" style="font-size: 10px; padding: 3px 8px; border-radius: 6px; background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger);" class="mono">
-        AIR-GAP: OFFLINE
-      </span>
-    </div>
-
-    <!-- Role Switcher -->
-    <div class="role-switcher">
-      <button class="role-btn active" id="btnPayer" onclick="switchRole('payer')">PAYER (MINT)</button>
-      <button class="role-btn" id="btnMerchant" onclick="switchRole('merchant')">MERCHANT (POS)</button>
-    </div>
-
-    <!-- Reusable Dynamic Alert Banner -->
+  <!-- Reusable Dynamic Banner -->
+  <div style="max-width: 820px; margin: 0 auto; width: 100%; padding: 0 16px;">
     <div id="verdictBanner" class="banner-alert mono hidden"></div>
-
-    <!-- PAYER VIEW -->
-    <div id="payerView" style="display: flex; flex-direction: column; gap: 14px;">
-      <div class="escrow-pill">
-        <div>
-          <div style="font-size: 10px; font-weight: 700; color: var(--text-muted);">SIMULATED DEMO BALANCE · NOT BANK ESCROW</div>
-          <div style="font-size: 20px; font-weight: 800; color: var(--text); margin-top: 2px;">₹<span id="escrowBalDisplay">10,000</span></div>
-        </div>
-        <span style="font-size: 10px; padding: 4px 8px; border-radius: 6px; background: rgba(56, 189, 248, 0.1); color: var(--accent); border: 1px solid var(--border);" class="mono">RESERVE</span>
-      </div>
-
-      <div class="input-group">
-        <label>TRANSACTION AMOUNT (INR)</label>
-        <input type="number" id="txAmount" class="input-field mono" value="150" min="1" />
-      </div>
-
-      <button class="btn-main" onclick="generateVoucher()">MINT OFFLINE VOUCHER</button>
-      <button class="btn-sub" onclick="redisplayVoucher()">SHOW LATEST VOUCHER</button>
-      <div id="qrcode"></div>
-    </div>
-
-    <!-- MERCHANT VIEW -->
-    <div id="merchantView" class="hidden">
-      <div class="scanner-box">
-        <video id="webcamVideo" playsinline autoplay muted></video>
-        <canvas id="qrCanvas" class="hidden"></canvas>
-        <div class="crosshair-overlay"></div>
-      </div>
-
-      <div style="display: flex; justify-content: space-between; align-items: center; padding: 0 4px;" class="mono">
-        <span style="font-size: 11px; color: var(--text-muted);">STATUS</span>
-        <span id="camStatus" style="font-size: 11px; font-weight: 700; color: var(--text-muted);">STANDBY</span>
-      </div>
-
-      <button class="btn-main" id="btnToggleCam" onclick="toggleScanner()">START SCANNER</button>
-    </div>
-
-    <!-- UNIFIED TRANSACTION HISTORY -->
-    <div class="ledger-container">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-        <span style="font-size: 11px; font-weight: 800; letter-spacing: 0.05em; color: var(--text-secondary);" class="mono">TRANSACTION HISTORY</span>
-        <button onclick="clearCurrentRoleLedger()" style="background: none; border: none; font-size: 10px; color: var(--text-muted); cursor: pointer;" class="mono">RESET</button>
-      </div>
-      <div id="unifiedLedgerList" style="display: flex; flex-direction: column; gap: 8px; max-height: 200px; overflow-y: auto;">
-        <p style="font-size: 11px; color: var(--text-muted); text-align: center; padding: 12px 0;" class="mono">No records present</p>
-      </div>
-    </div>
-
   </div>
 
-  <!-- GREEN VERIFIED SUCCESS MODAL -->
-  <div id="successModal" class="modal-overlay hidden">
+  <main>
+    <!-- ================================================================= -->
+    <!-- VIEW: HOME (WALLET DASHBOARD) -->
+    <!-- ================================================================= -->
+    <section class="v" id="v-home">
+      <div class="cd hero">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+          <div>
+            <small id="walletRoleLabel">SIMULATED DEMO WALLET · NOT BANK ESCROW</small>
+            <h1 class="bal mono" id="heroBalance">₹15,000</h1>
+          </div>
+          <button class="btn-hero" onclick="toggleBalanceVisibility()">Hide / Show</button>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px;">
+          <span class="badge mono" id="heroVpa">sender@airupi</span>
+          <span class="badge mono" id="heroDeviceId">DEV-INIT</span>
+        </div>
+      </div>
+
+      <!-- Quick Action Bar -->
+      <div class="qa">
+        <button onclick="navGo('send'); setSendRecipient('merchant@airupi')"><i>➤</i>Pay Merchant</button>
+        <button onclick="navGo('send'); setSendRecipient('receiver@airupi')"><i>⇄</i>Pay Receiver</button>
+        <button onclick="navGo('qr'); setQrTab('scan')"><i>📷</i>Scan POS</button>
+        <button onclick="navGo('qr'); setQrTab('code')"><i>▦</i>My QR</button>
+        <button onclick="navGo('admin')" id="qaAdminBtn"><i>🛡️</i>Admin Switch</button>
+      </div>
+
+      <!-- Recent Transactions -->
+      <div class="cd">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <h2>Recent Activity</h2>
+          <button onclick="navGo('hist')" style="color: var(--ac); font-size: 13px; font-weight: 700;">View All →</button>
+        </div>
+        <ul id="homeTxList">
+          <li><small>No offline vouchers logged yet</small></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- VIEW: SEND MONEY (MINT VOUCHER) -->
+    <!-- ================================================================= -->
+    <section class="v hidden" id="v-send">
+      <h2>Send Money (Offline Voucher)</h2>
+      <div class="seg" id="sendModeSeg">
+        <button class="on" onclick="setSendMode('upi')">UPI ID</button>
+        <button onclick="setSendMode('ph')">Phone</button>
+        <button onclick="setSendMode('ac')">Account</button>
+      </div>
+
+      <div class="cd">
+        <form id="sendForm" onsubmit="handleMintPayment(event)">
+          <!-- Quick Recipient Pills -->
+          <div style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px;">
+            <button type="button" class="pill btn-sm" onclick="setSendRecipient('merchant@airupi')">🏪 Merchant</button>
+            <button type="button" class="pill btn-sm" onclick="setSendRecipient('receiver@airupi')">📥 Receiver</button>
+            <button type="button" class="pill btn-sm" onclick="setSendRecipient('rishi@airupi')">👤 Rishi</button>
+          </div>
+
+          <label>
+            <span id="recipientLabel">Payee VPA</span>
+            <input id="sendRecipient" required placeholder="merchant@airupi" value="merchant@airupi" class="mono">
+          </label>
+
+          <label>
+            Amount (INR whole rupees)
+            <input id="sendAmount" type="number" min="1" max="1000000" required value="150" class="mono" style="font-size: 24px; font-weight: 800; font-family: var(--fd);">
+          </label>
+
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="pill btn-sm" onclick="adjustAmount(100)">+₹100</button>
+            <button type="button" class="pill btn-sm" onclick="adjustAmount(500)">+₹500</button>
+            <button type="button" class="pill btn-sm" onclick="adjustAmount(1000)">+₹1,000</button>
+          </div>
+
+          <label>
+            Demo Note
+            <input id="sendNote" placeholder="Canteen / Tea / Snacks">
+          </label>
+
+          <label>
+            Demo UPI PIN (Default: 1234)
+            <input id="sendPin" type="password" inputmode="numeric" maxlength="6" value="1234" required class="mono">
+          </label>
+
+          <button class="btn" type="submit" id="btnMintVoucher">MINT & DISPLAY OFFLINE VOUCHER</button>
+        </form>
+
+        <p id="sendResultMsg" class="mono" style="font-size: 12px; margin-top: 10px; min-height: 1.5em; color: var(--mu);"></p>
+        
+        <!-- QR Display Canvas Container -->
+        <div id="voucherQrContainer" class="hidden" style="text-align: center; margin-top: 14px;">
+          <small style="font-weight: 700; color: var(--ok);">✓ SIGNED ED25519 AIR-GAP TOKEN GENERATED</small>
+          <div id="qrcode-display"></div>
+          <small class="mono" style="display: block; margin-top: 6px; word-break: break-all;" id="voucherDetailsPreview"></small>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- VIEW: QR SCANNER & DISPLAY -->
+    <!-- ================================================================= -->
+    <section class="v hidden" id="v-qr">
+      <h2>Air-Gap Optical Interface</h2>
+      <div class="seg" id="qrSeg">
+        <button class="on" id="tabBtnScan" onclick="setQrTab('scan')">📷 POS Camera Scanner</button>
+        <button id="tabBtnCode" onclick="setQrTab('code')">▦ My Receive QR</button>
+      </div>
+
+      <!-- SCANNER TAB -->
+      <div id="qrScanTab" class="cd" style="text-align: center;">
+        <div class="scan-box">
+          <video id="webcamVideo" playsinline autoplay muted></video>
+          <canvas id="qrCanvas" class="hidden"></canvas>
+          <div class="crosshair-overlay"></div>
+          <div class="scan-line"></div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin: 12px 4px 14px;" class="mono">
+          <small>OPTICAL SENSOR</small>
+          <small id="camStatus" style="font-weight: 700; color: var(--mu);">STANDBY</small>
+        </div>
+
+        <div style="display: grid; gap: 8px;">
+          <button class="btn" id="btnToggleCam" onclick="toggleScanner()">START CAMERA SCANNER</button>
+          <button class="btn-sub" onclick="simulateScanLatestVoucher()">⚡ Quick Test Scan (Latest Minted)</button>
+        </div>
+      </div>
+
+      <!-- MY CODE TAB -->
+      <div id="qrCodeTab" class="cd hidden" style="text-align: center;">
+        <small style="display: block; margin-bottom: 8px;">Scan to pay this identity offline</small>
+        <div id="staticReceiveQr" style="background: #fff; padding: 12px; border-radius: 16px; max-width: 220px; margin: 0 auto;"></div>
+        <b style="display: block; margin-top: 10px; font-size: 15px;" id="staticQrVpa">merchant@airupi</b>
+        <small class="mono" id="staticQrPubPreview"></small>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- VIEW: TRANSACTION HISTORY -->
+    <!-- ================================================================= -->
+    <section class="v hidden" id="v-hist">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h2>Voucher Ledger</h2>
+        <button onclick="clearCurrentRoleLedger()" class="pill btn-sm" style="color: var(--danger);">Reset Local View</button>
+      </div>
+
+      <div class="seg">
+        <button class="on" id="hfAll" onclick="setHistFilter('a')">All</button>
+        <button id="hfSent" onclick="setHistFilter('s')">Sent (Payer)</button>
+        <button id="hfRecv" onclick="setHistFilter('r')">Received (POS)</button>
+      </div>
+
+      <div class="cd">
+        <ul id="fullLedgerList">
+          <li><small>No records present</small></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- VIEW: ADMIN DASHBOARD -->
+    <!-- ================================================================= -->
+    <section class="v hidden" id="v-admin">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h2>Admin Management Switch</h2>
+        <button onclick="refreshAdminData()" class="pill btn-sm">↻ Refresh</button>
+      </div>
+
+      <!-- Overview Stats -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px;">
+        <div class="cd" style="padding: 14px;">
+          <small>Users</small>
+          <h2 id="adminCountUsers" class="mono">--</h2>
+        </div>
+        <div class="cd" style="padding: 14px;">
+          <small>Payer Syncs</small>
+          <h2 id="adminCountPayer" class="mono" style="color: var(--ok);">--</h2>
+        </div>
+        <div class="cd" style="padding: 14px;">
+          <small>Merchant Syncs</small>
+          <h2 id="adminCountMerchant" class="mono" style="color: var(--ac);">--</h2>
+        </div>
+        <div class="cd" style="padding: 14px;">
+          <small>Conflicts</small>
+          <h2 id="adminCountConflicts" class="mono" style="color: var(--danger);">--</h2>
+        </div>
+      </div>
+
+      <!-- Seeded Accounts Table -->
+      <div class="cd">
+        <h2 style="font-size: 16px; margin-bottom: 10px;">Registered Demo Accounts</h2>
+        <div class="table-wrap">
+          <table id="adminUsersTable">
+            <thead>
+              <tr><th>User</th><th>Role</th><th>VPA</th><th>Balance</th><th>Bound Key</th></tr>
+            </thead>
+            <tbody><tr><td colspan="5">Loading users...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Reconciliation Ledger -->
+      <div class="cd">
+        <h2 style="font-size: 16px; margin-bottom: 10px;">Reconciliation & Double-Spend Status</h2>
+        <div class="table-wrap">
+          <table id="adminReconTable">
+            <thead>
+              <tr><th>Identity (pub:nonce)</th><th>Status</th><th>Payer Observed</th><th>Merchant Observed</th></tr>
+            </thead>
+            <tbody><tr><td colspan="4">Loading reconciliation...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Security Audit Logs -->
+      <div class="cd">
+        <h2 style="font-size: 16px; margin-bottom: 10px;">Security Audit Trail</h2>
+        <div class="table-wrap" style="max-height: 250px; overflow-y: auto;">
+          <table id="adminAuditTable">
+            <thead>
+              <tr><th>Time</th><th>Action</th><th>User</th><th>Details</th></tr>
+            </thead>
+            <tbody><tr><td colspan="4">Loading audit logs...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================================================================= -->
+  <!-- FLOATING BOTTOM NAVIGATION -->
+  <!-- ================================================================= -->
+  <nav id="bottomNav">
+    <button class="on" data-v="home" onclick="navGo('home')"><i>⌂</i>Home</button>
+    <button class="fab" data-v="send" onclick="navGo('send')"><i>➤</i></button>
+    <button data-v="qr" onclick="navGo('qr')"><i>📷</i>QR / POS</button>
+    <button data-v="hist" onclick="navGo('hist')"><i>≡</i>History</button>
+    <button data-v="admin" id="navAdminBtn" onclick="navGo('admin')"><i>🛡️</i>Admin</button>
+  </nav>
+
+  <!-- ================================================================= -->
+  <!-- MODAL: ACCOUNT SWITCHER & LOGIN -->
+  <!-- ================================================================= -->
+  <div id="accountModal" class="modal-overlay hidden" onclick="if(event.target===this) toggleAccountModal()">
     <div class="modal-card">
-      <div style="font-size: 40px; margin-bottom: 8px;">✓</div>
-      <h3 style="color: var(--success); font-size: 18px; margin-bottom: 4px;">SIGNATURE VERIFIED OFFLINE</h3>
-      <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Receipt saved locally. No bank payment is confirmed.</p>
-
-      <div style="background: var(--sub-card); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 20px; text-align: left;" class="mono">
-        <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
-          <span style="color: var(--text-muted);">Amount:</span>
-          <b style="color: var(--text);">₹<span id="modalAmount">0</span></b>
-        </div>
-        <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
-          <span style="color: var(--text-muted);">Payer:</span>
-          <span id="modalPayer" style="color: var(--text-secondary);">--</span>
-        </div>
-        <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
-          <span style="color: var(--text-muted);">Nonce:</span>
-          <span id="modalNonce" style="color: var(--accent);">--</span>
-        </div>
-        <div style="display: flex; justify-content: space-between; font-size: 12px;">
-          <span style="color: var(--text-muted);">Time:</span>
-          <span id="modalTime" style="color: var(--text-secondary);">--</span>
-        </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+        <h2>Select Account</h2>
+        <button onclick="toggleAccountModal()" style="font-size: 18px; color: var(--mu);">✕</button>
       </div>
 
-      <button id="modalNextBtn" class="btn-main" onclick="dismissSuccessAndResume()">SCAN NEXT</button>
+      <small style="display: block; margin-bottom: 12px;">Quick switch demo accounts with bound cryptographic keys:</small>
+
+      <div style="display: grid; gap: 8px; margin-bottom: 16px;">
+        <button class="btn-sub" style="display: flex; justify-content: space-between; align-items: center;" onclick="quickLogin('sender', 'sender123')">
+          <div><b>👤 Sender (Aarav)</b><br><small class="mono">sender@airupi</small></div>
+          <span class="mono" style="color: var(--ok); font-weight: 700;">₹15,000</span>
+        </button>
+
+        <button class="btn-sub" style="display: flex; justify-content: space-between; align-items: center;" onclick="quickLogin('receiver', 'receiver123')">
+          <div><b>📥 Receiver (Priya)</b><br><small class="mono">receiver@airupi</small></div>
+          <span class="mono" style="color: var(--ok); font-weight: 700;">₹5,000</span>
+        </button>
+
+        <button class="btn-sub" style="display: flex; justify-content: space-between; align-items: center;" onclick="quickLogin('merchant', 'merchant123')">
+          <div><b>🏪 Merchant (Kiran POS)</b><br><small class="mono">merchant@airupi</small></div>
+          <span class="mono" style="color: var(--ok); font-weight: 700;">₹50,000</span>
+        </button>
+
+        <button class="btn-sub" style="display: flex; justify-content: space-between; align-items: center;" onclick="quickLogin('admin', 'admin123')">
+          <div><b>🛡️ Switch Admin</b><br><small class="mono">admin@airupi</small></div>
+          <span class="mono" style="color: var(--ac); font-weight: 700;">ADMIN</span>
+        </button>
+      </div>
+
+      <div style="border-top: 1px solid var(--ln); padding-top: 12px;">
+        <small style="display: block; margin-bottom: 8px;">Or sign in with custom credentials:</small>
+        <form onsubmit="handleCustomLogin(event)">
+          <input id="loginUsername" placeholder="Username or VPA" required class="mono" style="margin-bottom: 8px;">
+          <input id="loginPassword" type="password" placeholder="Password" required class="mono" style="margin-bottom: 8px;">
+          <button class="btn" type="submit" style="width: 100%;">Sign In</button>
+        </form>
+        <p id="loginErrorMsg" class="mono" style="color: var(--danger); font-size: 11px; margin-top: 6px;"></p>
+      </div>
     </div>
   </div>
 
-  <!-- SCRIPT ENGINE -->
+  <!-- ================================================================= -->
+  <!-- MODAL: VERIFIED SUCCESS MODAL -->
+  <!-- ================================================================= -->
+  <div id="successModal" class="modal-overlay hidden">
+    <div class="modal-card" style="text-align: center;">
+      <div style="font-size: 42px; color: var(--ok); margin-bottom: 6px;">✓</div>
+      <h2 style="color: var(--ok); font-size: 20px; margin-bottom: 4px;">SIGNATURE VERIFIED OFFLINE</h2>
+      <p style="font-size: 12px; color: var(--mu); margin-bottom: 16px;">Receipt recorded locally. No bank settlement is confirmed.</p>
+
+      <div class="cd mono" style="text-align: left; margin-bottom: 18px; font-size: 12px; display: grid; gap: 6px;">
+        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Amount:</span><b style="color: var(--tx);">₹<span id="modalAmount">0</span></b></div>
+        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Payer:</span><span id="modalPayer" style="color: var(--tx);">--</span></div>
+        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Nonce:</span><span id="modalNonce" style="color: var(--ac);">--</span></div>
+        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Time:</span><span id="modalTime" style="color: var(--mu);">--</span></div>
+        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Verification:</span><span style="color: var(--ok); font-weight: 700;">ED25519 MATCH ✓</span></div>
+      </div>
+
+      <button id="modalNextBtn" class="btn" style="width: 100%;" onclick="dismissSuccessAndResume()">SCAN NEXT</button>
+    </div>
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- APPLICATION ENGINE JAVASCRIPT -->
+  <!-- ================================================================= -->
   <script>
-    // --- 1. Audio Synthesizer ---
+    // --- 1. Sound Synthesizer ---
     function playSuccessChime() {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -376,26 +761,68 @@
         osc.frequency.setValueAtTime(587.33, ctx.currentTime);
         osc.frequency.setValueAtTime(880.00, ctx.currentTime + 0.1);
         gain.gain.setValueAtTime(0.2, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
         osc.start();
-        osc.stop(ctx.currentTime + 0.4);
+        osc.stop(ctx.currentTime + 0.35);
       } catch (e) {}
     }
 
-    // --- 2. Theme Toggle ---
-    function toggleTheme() {
-      const html = document.documentElement;
-      const current = html.getAttribute('data-theme');
-      const next = current === 'dark' ? 'light' : 'dark';
-      html.setAttribute('data-theme', next);
-      localStorage.setItem('airupi_theme', next);
-      document.getElementById('themeBtn').innerText = next === 'dark' ? '☀️ LIGHT' : '🌙 DARK';
-    }
-    const savedTheme = localStorage.getItem('airupi_theme') || 'dark';
-    document.documentElement.setAttribute('data-theme', savedTheme);
-    document.getElementById('themeBtn').innerText = savedTheme === 'dark' ? '☀️ LIGHT' : '🌙 DARK';
+    // --- 2. Deterministic Key Seeds for Seeded Accounts ---
+    // Matches Python: hashlib.sha256(f"airupi_seed_{username}".encode()).digest()
+    const DEMO_SEEDS_B64 = {
+      sender: "iUrVGtXgUcPQrKnnNfhK09NF2rrs+PxdjrAupEuzYw0=",
+      receiver: "yFhCDNhrPJNy49ltPPGhn3m3AtJEqY8neSeVmPMk0ro=",
+      merchant: "T6aemGWFnp7Q3lMCsBXmmqJS3PGVUgpU7jaTgvM88i8=",
+      admin: "ChCnBwHawuK8kVvRyfjmeisQI/LdvB3zQofAJyT7a5s=",
+      rishi: "8yYtjru05d4irQXG/ODQz6+6dPJeoKSGztrvmg0L4Nc="
+    };
 
-    // --- 3. Device Identification ---
+    function b64ToUint8(b64) {
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return arr;
+    }
+
+    function uint8ToB64(arr) {
+      let bin = '';
+      for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+      return btoa(bin);
+    }
+
+    // --- 3. Current User State & Key Management ---
+    let currentUser = JSON.parse(localStorage.getItem('airupi_auth_user') || 'null');
+    if (!currentUser) {
+      currentUser = {
+        username: "sender",
+        name: "Aarav Sharma (Sender)",
+        vpa: "sender@airupi",
+        role: "sender",
+        balance: 15000
+      };
+      localStorage.setItem('airupi_auth_user', JSON.stringify(currentUser));
+    }
+
+    let userKeyPair = null;
+    function initUserKeys() {
+      const uname = currentUser.username.toLowerCase();
+      if (DEMO_SEEDS_B64[uname]) {
+        const seedBytes = b64ToUint8(DEMO_SEEDS_B64[uname]);
+        userKeyPair = nacl.sign.keyPair.fromSeed(seedBytes);
+      } else {
+        const storedSeed = localStorage.getItem('airupi_seed_' + uname);
+        if (storedSeed) {
+          userKeyPair = nacl.sign.keyPair.fromSeed(b64ToUint8(storedSeed));
+        } else {
+          userKeyPair = nacl.sign.keyPair();
+          localStorage.setItem('airupi_seed_' + uname, uint8ToB64(userKeyPair.secretKey.slice(0, 32)));
+        }
+      }
+      currentUser.pub_key = uint8ToB64(userKeyPair.publicKey);
+    }
+    initUserKeys();
+
+    // Device identification
     function getOrCreateDeviceId() {
       let devId = localStorage.getItem('airupi_device_id');
       if (!devId) {
@@ -405,27 +832,134 @@
       return devId;
     }
     const CURRENT_DEVICE_ID = getOrCreateDeviceId();
-    document.getElementById('deviceNodeIdDisplay').innerText = CURRENT_DEVICE_ID;
 
-    // --- 4. State Management ---
-    let balance = parseFloat(localStorage.getItem('airupi_bal') || '10000');
-    let currentNonce = parseInt(localStorage.getItem('airupi_nonce') || '0');
-    let activeRole = 'payer';
+    // Replay protection: persistent seen nonces map (pub:nonce)
+    const txIdentity = tx => `${tx.pub}:${tx.n}`;
+    let knownNonces = new Set(JSON.parse(localStorage.getItem('airupi_seen_full_ids') || '[]'));
 
-    const balDisplay = document.getElementById('escrowBalDisplay');
-    if (balDisplay) balDisplay.innerText = balance.toLocaleString('en-IN');
-
-    // Cryptographic Key Initialization
-    let keyPair;
-    const storedSeed = localStorage.getItem('airupi_seed');
-    if (storedSeed) {
-      keyPair = nacl.sign.keyPair.fromSeed(Uint8Array.from(atob(storedSeed), c => c.charCodeAt(0)));
-    } else {
-      keyPair = nacl.sign.keyPair();
-      localStorage.setItem('airupi_seed', btoa(String.fromCharCode(...keyPair.secretKey.slice(0, 32))));
+    function persistNonces() {
+      localStorage.setItem('airupi_seen_full_ids', JSON.stringify([...knownNonces]));
     }
-    const payerPubB64 = btoa(String.fromCharCode(...keyPair.publicKey));
 
+    // Escrow balance & Nonce
+    let currentNonce = parseInt(localStorage.getItem('airupi_nonce_' + currentUser.username) || '0');
+
+    // UI State
+    let balanceVisible = true;
+    let histFilter = 'a';
+    let currentActiveView = 'home';
+    let latestMintedVoucher = null;
+
+    // --- 4. Navigation & View Routing ---
+    function navGo(view) {
+      currentActiveView = view;
+      document.querySelectorAll('.v').forEach(s => s.classList.add('hidden'));
+      const target = document.getElementById('v-' + view);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('#bottomNav button').forEach(b => {
+        b.classList.toggle('on', b.dataset.v === view);
+      });
+
+      if (view === 'hist') renderFullLedger();
+      if (view === 'admin') refreshAdminData();
+      if (view === 'home') renderHomeActivity();
+      if (view === 'qr') updateReceiveQrDisplay();
+      window.scrollTo(0, 0);
+    }
+
+    // --- 5. User Profile & Balance Display ---
+    function updateProfileUI() {
+      document.getElementById('topUserName').innerText = currentUser.name.split(' ')[0] || currentUser.username;
+      document.getElementById('heroVpa').innerText = currentUser.vpa;
+      document.getElementById('heroDeviceId').innerText = CURRENT_DEVICE_ID;
+      document.getElementById('walletRoleLabel').innerText = `${currentUser.role.toUpperCase()} WALLET · SIMULATED DEMO ONLY`;
+      renderBalance();
+      initUserKeys();
+    }
+
+    function renderBalance() {
+      const el = document.getElementById('heroBalance');
+      if (!el) return;
+      el.innerText = balanceVisible ? '₹' + currentUser.balance.toLocaleString('en-IN') : '₹ ••••••';
+    }
+
+    function toggleBalanceVisibility() {
+      balanceVisible = !balanceVisible;
+      renderBalance();
+    }
+
+    // --- 6. Account Switching & Authentication ---
+    function toggleAccountModal() {
+      document.getElementById('accountModal').classList.toggle('hidden');
+    }
+
+    async function quickLogin(username, password) {
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (res.ok && data.user) {
+          currentUser = data.user;
+          localStorage.setItem('airupi_auth_user', JSON.stringify(currentUser));
+          updateProfileUI();
+          toggleAccountModal();
+          triggerAutoSync('payer');
+          triggerAutoSync('merchant');
+          navGo(currentUser.role === 'merchant' ? 'qr' : currentUser.role === 'admin' ? 'admin' : 'home');
+        } else {
+          alert('Login failed: ' + (data.error || 'Server error'));
+        }
+      } catch (err) {
+        // Offline fallback for known seeded demo accounts
+        const demoDefaults = {
+          sender: { username: "sender", name: "Aarav Sharma (Sender)", vpa: "sender@airupi", role: "sender", balance: 15000 },
+          receiver: { username: "receiver", name: "Priya Patel (Receiver)", vpa: "receiver@airupi", role: "receiver", balance: 5000 },
+          merchant: { username: "merchant", name: "Kiran Supermarket", vpa: "merchant@airupi", role: "merchant", balance: 50000 },
+          admin: { username: "admin", name: "NPCI Switch Admin", vpa: "admin@airupi", role: "admin", balance: 0 }
+        };
+        if (demoDefaults[username]) {
+          currentUser = demoDefaults[username];
+          localStorage.setItem('airupi_auth_user', JSON.stringify(currentUser));
+          updateProfileUI();
+          toggleAccountModal();
+          navGo('home');
+        }
+      }
+    }
+
+    async function handleCustomLogin(e) {
+      e.preventDefault();
+      const u = document.getElementById('loginUsername').value;
+      const p = document.getElementById('loginPassword').value;
+      const errEl = document.getElementById('loginErrorMsg');
+      errEl.innerText = '';
+
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: u, password: p })
+        });
+        const data = await res.json();
+        if (res.ok && data.user) {
+          currentUser = data.user;
+          localStorage.setItem('airupi_auth_user', JSON.stringify(currentUser));
+          updateProfileUI();
+          toggleAccountModal();
+          navGo('home');
+        } else {
+          errEl.innerText = data.error || 'Invalid credentials';
+        }
+      } catch (err) {
+        errEl.innerText = 'Server unreachable (offline)';
+      }
+    }
+
+    // --- 7. Local Ledgers Storage ---
     function getLocalLedger(role) {
       const key = role === 'payer' ? 'airupi_payer_ledger' : 'airupi_merchant_ledger';
       return JSON.parse(localStorage.getItem(key) || '[]');
@@ -436,156 +970,134 @@
       localStorage.setItem(key, JSON.stringify(ledger));
     }
 
-    const txIdentity = tx => `${tx.pub}:${tx.n}`;
-    const syncBusy = {payer: false, merchant: false};
-
-    let knownNonces = new Set(JSON.parse(localStorage.getItem('airupi_seen_full_ids') || '[]'));
-    // Migrate accepted identities from existing receipts; legacy prefix keys cannot
-    // identify a full payer key, but the saved receipts can.
-    for (const tx of getLocalLedger('merchant')) {
-      if (typeof tx.pub === 'string' && Number.isSafeInteger(tx.n)) knownNonces.add(txIdentity(tx));
-    }
-    localStorage.setItem('airupi_seen_full_ids', JSON.stringify([...knownNonces]));
-
-    function persistNonces() {
-      localStorage.setItem('airupi_seen_full_ids', JSON.stringify([...knownNonces]));
+    function clearCurrentRoleLedger() {
+      saveLocalLedger('payer', []);
+      saveLocalLedger('merchant', []);
+      renderFullLedger();
+      renderHomeActivity();
     }
 
-    // --- 5. Role Switcher ---
-    function switchRole(role) {
-      activeRole = role;
-      if (role === 'payer') {
-        document.getElementById('payerView').classList.remove('hidden');
-        document.getElementById('merchantView').classList.add('hidden');
-        document.getElementById('btnPayer').classList.add('active');
-        document.getElementById('btnMerchant').classList.remove('active');
-        stopScanner();
-      } else {
-        document.getElementById('payerView').classList.add('hidden');
-        document.getElementById('merchantView').classList.remove('hidden');
-        document.getElementById('btnMerchant').classList.add('active');
-        document.getElementById('btnPayer').classList.remove('active');
-      }
-      renderLedger(role);
-      triggerAutoSync(role);
+    // --- 8. Send Money & Voucher Minting (Ed25519 Detached Signature) ---
+    function setSendRecipient(vpa) {
+      document.getElementById('sendRecipient').value = vpa;
     }
 
-    // --- 6. Render Ledger ---
-    function renderLedger(role) {
-      const safe = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-      const listEl = document.getElementById('unifiedLedgerList');
-      if (!listEl) return;
-      const ledger = getLocalLedger(role);
+    function adjustAmount(delta) {
+      const el = document.getElementById('sendAmount');
+      el.value = Math.max(1, (parseInt(el.value, 10) || 0) + delta);
+    }
 
-      if (ledger.length === 0) {
-        listEl.innerHTML = `<p style="font-size: 11px; color: var(--text-muted); text-align: center; padding: 12px 0;" class="mono">No records present</p>`;
+    function setSendMode(m) {
+      document.querySelectorAll('#sendModeSeg button').forEach((b, idx) => {
+        b.classList.toggle('on', (m === 'upi' && idx === 0) || (m === 'ph' && idx === 1) || (m === 'ac' && idx === 2));
+      });
+      document.getElementById('recipientLabel').innerText = m === 'ph' ? 'Mobile Number' : m === 'ac' ? 'Account Number' : 'Payee VPA';
+    }
+
+    function handleMintPayment(e) {
+      e.preventDefault();
+      const payee = document.getElementById('sendRecipient').value.trim();
+      const amount = parseInt(document.getElementById('sendAmount').value, 10);
+      const pin = document.getElementById('sendPin').value;
+      const msgEl = document.getElementById('sendResultMsg');
+
+      if (!payee) return alert('Enter recipient');
+      if (isNaN(amount) || amount <= 0 || amount > 1000000) return alert('Enter valid amount');
+      if (pin !== '1234') {
+        msgEl.style.color = 'var(--danger)';
+        msgEl.innerText = '⚠ Incorrect Demo UPI PIN (default is 1234)';
         return;
       }
-
-      listEl.innerHTML = ledger.map(tx => {
-        const isPayer = role === 'payer';
-        const sign = isPayer ? "-" : "+";
-        const color = isPayer ? "var(--danger)" : "var(--success)";
-        const counterparty = isPayer ? (tx.payee || "merchant@airupi") : (tx.payer || "payer@airupi");
-        const syncBadge = tx.syncStatus === 'conflict' || tx.syncStatus === 'rejected'
-          ? `<span style="color: var(--danger);">${safe(tx.syncStatus.toUpperCase())}</span>` : tx.synced
-          ? `<span style="color: #38bdf8; font-size: 9px; padding: 2px 6px; background: rgba(56,189,248,0.1); border-radius: 4px;">RECEIVED ✓</span>` 
-          : `<span style="color: #f59e0b; font-size: 9px; padding: 2px 6px; background: rgba(245,158,11,0.1); border-radius: 4px;">OFFLINE ⏳</span>`;
-
-        return `
-          <div class="ledger-item mono">
-            <div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <b style="color: ${color}; font-size: 13px;">${sign}₹${safe(tx.amt)}</b>
-                ${syncBadge}
-              </div>
-              <div style="font-size: 10px; color: var(--text-muted); margin-top: 3px;">
-                Party: <span style="color: var(--text-secondary);">${safe(counterparty)}</span>
-              </div>
-              <div style="font-size: 9px; color: var(--text-muted);">
-                Target: ${safe(tx.targetDeviceId || "SCAN_OPTICAL")} | Nonce #${safe(tx.n)}
-              </div>
-            </div>
-            <div style="text-align: right; font-size: 10px; color: var(--text-muted);">
-              <div>${new Date(tx.t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    function clearCurrentRoleLedger() {
-      if (getLocalLedger(activeRole).some(tx => !tx.synced)) return alert('Cannot clear receipts that have not been accepted by the sync server.');
-      if (!confirm('Clear displayed history? Replay protection remains.')) return;
-      saveLocalLedger(activeRole, []);
-      // NOTE: knownNonces is never cleared — replay protection persists
-      renderLedger(activeRole);
-    }
-
-    // --- 7. Payer: Voucher Generator ---
-    function generateVoucher() {
-      const amtInput = document.getElementById('txAmount');
-      const amount = Number(amtInput.value);
-
-      if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 1000000) return alert("Enter a whole INR amount from 1 to 1,000,000");
-      if (amount > balance) return alert("Insufficient escrow balance");
-      const latest = getLocalLedger('payer')[0];
-      if (latest && !latest.synced && latest.amt === amount && Date.now()/1000 - latest.t < 60 &&
-          !confirm('A voucher for this amount was issued in the last minute. Issue another?')) {
-        redisplayVoucher();
+      if (amount > currentUser.balance) {
+        msgEl.style.color = 'var(--danger)';
+        msgEl.innerText = `⚠ Insufficient simulated balance (Available: ₹${currentUser.balance.toLocaleString('en-IN')})`;
         return;
       }
 
       currentNonce += 1;
-      balance -= amount;
-      localStorage.setItem('airupi_bal', balance);
-      localStorage.setItem('airupi_nonce', currentNonce);
-      if (balDisplay) balDisplay.innerText = balance.toLocaleString('en-IN');
+      currentUser.balance -= amount;
+      localStorage.setItem('airupi_auth_user', JSON.stringify(currentUser));
+      localStorage.setItem('airupi_nonce_' + currentUser.username, currentNonce);
+      renderBalance();
 
       const timestamp = Math.floor(Date.now() / 1000);
-      const canonical = `rishi@airupi|merchant@airupi|${amount}|${currentNonce}|${timestamp}`;
+      const canonical = `${currentUser.vpa}|${payee}|${amount}|${currentNonce}|${timestamp}`;
       const msgBytes = new TextEncoder().encode(canonical);
-      const sig = nacl.sign.detached(msgBytes, keyPair.secretKey);
+      const sigBytes = nacl.sign.detached(msgBytes, userKeyPair.secretKey);
 
       const voucher = {
         v: "1",
-        payer: "rishi@airupi",
-        payee: "merchant@airupi",
+        payer: currentUser.vpa,
+        payee: payee,
         amt: amount,
         n: currentNonce,
         t: timestamp,
         devId: CURRENT_DEVICE_ID,
-        pub: payerPubB64,
-        sig: btoa(String.fromCharCode(...sig))
+        pub: currentUser.pub_key,
+        sig: uint8ToB64(sigBytes)
       };
 
-      showVoucher(voucher);
+      latestMintedVoucher = voucher;
 
+      // Render Real QR Code
+      const qrEl = document.getElementById('qrcode-display');
+      qrEl.innerHTML = '';
+      new QRCode(qrEl, {
+        text: JSON.stringify(voucher),
+        width: 210,
+        height: 210,
+        correctLevel: QRCode.CorrectLevel.M
+      });
+
+      document.getElementById('voucherQrContainer').classList.remove('hidden');
+      document.getElementById('voucherDetailsPreview').innerText = `Payer: ${voucher.payer} | Nonce #${voucher.n} | ₹${voucher.amt}`;
+      msgEl.style.color = 'var(--ok)';
+      msgEl.innerText = `✓ Signed offline token #${voucher.n}. Show QR to payee.`;
+
+      // Save to Payer Ledger
       const pLedger = getLocalLedger('payer');
-      pLedger.unshift({ ...voucher, targetDeviceId: "MERCHANT_TERMINAL", synced: false });
+      pLedger.unshift({ ...voucher, targetDeviceId: "MERCHANT_TERMINAL", synced: false, syncStatus: "offline" });
       saveLocalLedger('payer', pLedger);
-      renderLedger('payer');
+      renderHomeActivity();
       triggerAutoSync('payer');
     }
 
-    function showVoucher(voucher) {
-      const qrContainer = document.getElementById('qrcode');
-      qrContainer.replaceChildren();
-      new QRCode(qrContainer, {text: JSON.stringify(voucher), width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M});
-    }
-
-    function redisplayVoucher() {
-      const latest = getLocalLedger('payer')[0];
-      if (!latest) return alert('No issued voucher yet');
-      if (Date.now()/1000 - latest.t > 600) alert('This voucher is older than ten minutes and the merchant will reject it.');
-      showVoucher(latest);
-    }
-
-    // --- 8. Merchant: Optical Scanner State Machine ---
+    // --- 9. Optical Scanner (Merchant / POS) ---
     let videoStream = null;
     let scanInterval = null;
     let isScanningLocked = false;
     let cooldownTimer = null;
+
+    function setQrTab(tab) {
+      document.getElementById('tabBtnScan').classList.toggle('on', tab === 'scan');
+      document.getElementById('tabBtnCode').classList.toggle('on', tab === 'code');
+      document.getElementById('qrScanTab').classList.toggle('hidden', tab !== 'scan');
+      document.getElementById('qrCodeTab').classList.toggle('hidden', tab !== 'code');
+      if (tab === 'code') {
+        stopScanner();
+        updateReceiveQrDisplay();
+      }
+    }
+
+    function updateReceiveQrDisplay() {
+      const container = document.getElementById('staticReceiveQr');
+      container.innerHTML = '';
+      const payload = {
+        v: "1",
+        type: "INVOICE_REQUEST",
+        payee: currentUser.vpa,
+        name: currentUser.name,
+        pub: currentUser.pub_key
+      };
+      new QRCode(container, {
+        text: JSON.stringify(payload),
+        width: 200,
+        height: 200,
+        correctLevel: QRCode.CorrectLevel.M
+      });
+      document.getElementById('staticQrVpa').innerText = currentUser.vpa;
+      document.getElementById('staticQrPubPreview').innerText = currentUser.pub_key.substring(0, 24) + '...';
+    }
 
     function toggleScanner() {
       if (videoStream) stopScanner();
@@ -595,10 +1107,10 @@
     async function startScanner() {
       if (videoStream) return;
       isScanningLocked = false;
-      const status = document.getElementById('camStatus');
+      const statusEl = document.getElementById('camStatus');
       const btn = document.getElementById('btnToggleCam');
-      status.innerText = "STARTING...";
-      status.style.color = "#facc15";
+      statusEl.innerText = "INITIALIZING...";
+      statusEl.style.color = "var(--warn)";
 
       try {
         videoStream = await navigator.mediaDevices.getUserMedia({
@@ -608,16 +1120,16 @@
         video.srcObject = videoStream;
         await video.play();
 
-        status.innerText = "SCANNING ACTIVE";
-        status.style.color = "var(--success)";
+        statusEl.innerText = "ACTIVE SCANNING";
+        statusEl.style.color = "var(--ok)";
         btn.innerText = "STOP SCANNER";
         btn.className = "btn-sub";
 
         scanInterval = setInterval(scanFrame, 120);
       } catch (err) {
-        alert("Camera error: " + err.message);
-        status.innerText = "ERROR";
-        status.style.color = "var(--danger)";
+        statusEl.innerText = "CAMERA BLOCKED / INSECURE ORIGIN";
+        statusEl.style.color = "var(--danger)";
+        alert("Camera access notice: Browsers require localhost or HTTPS for live camera.\nUse 'Quick Test Scan' to test vouchers directly.");
       }
     }
 
@@ -629,10 +1141,10 @@
       }
       const video = document.getElementById('webcamVideo');
       if (video) video.srcObject = null;
-      const status = document.getElementById('camStatus');
-      if (status) { status.innerText = "STANDBY"; status.style.color = "var(--text-muted)"; }
+      const statusEl = document.getElementById('camStatus');
+      if (statusEl) { statusEl.innerText = "STANDBY"; statusEl.style.color = "var(--mu)"; }
       const btn = document.getElementById('btnToggleCam');
-      if (btn) { btn.innerText = "START SCANNER"; btn.className = "btn-main"; }
+      if (btn) { btn.innerText = "START CAMERA SCANNER"; btn.className = "btn"; }
     }
 
     function scanFrame() {
@@ -648,133 +1160,114 @@
 
       const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "dontInvert" });
-
-      if (code && code.data) {
-        onQrScanned(code.data);
-      }
+      if (code && code.data) processScannedQr(code.data);
     }
 
-    function onQrScanned(text) {
+    function simulateScanLatestVoucher() {
+      if (!latestMintedVoucher) {
+        return alert("No voucher minted yet in this session. Go to 'Pay' tab and mint one first!");
+      }
+      processScannedQr(JSON.stringify(latestMintedVoucher));
+    }
+
+    function processScannedQr(text) {
       if (isScanningLocked) return;
+      const banner = document.getElementById('verdictBanner');
 
       try {
         const v = JSON.parse(text);
+        if (!v.v || !v.payer || !v.payee || !v.pub || !v.sig) return;
+        if (typeof v.amt !== 'number' || v.amt <= 0 || !Number.isInteger(v.amt)) return;
+        if (typeof v.n !== 'number' || v.n <= 0 || !Number.isInteger(v.n)) return;
+        if (typeof v.t !== 'number' || v.t <= 0) return;
 
-        // Strict payload validation
-        if (v.v !== '1' || typeof v.payer !== 'string' || typeof v.payee !== 'string' ||
-            !v.payer || !v.payee || v.payer.length > 100 || v.payee.length > 100 ||
-            v.payer.includes('|') || v.payee.includes('|') || typeof v.pub !== 'string' || typeof v.sig !== 'string') return;
-        if (!Number.isSafeInteger(v.amt) || v.amt <= 0 || v.amt > 1000000) return;
-        if (!Number.isSafeInteger(v.n) || v.n <= 0) return;
-        if (!Number.isSafeInteger(v.t) || v.t <= 0) return;
-
-        const banner = document.getElementById('verdictBanner');
-
-        // Timestamp window check: reject vouchers older than 10 minutes or from the future (+60s tolerance)
+        // Timestamp window check (10 min past, 60s future drift)
         const now = Math.floor(Date.now() / 1000);
         if (v.t > now + 60 || v.t < now - 600) {
           isScanningLocked = true;
           banner.classList.remove('hidden');
           banner.style.background = "var(--danger-bg)";
-          banner.style.border = "1px solid var(--danger)";
           banner.style.color = "var(--danger)";
-          banner.textContent = `⚠ EXPIRED OR FUTURE VOUCHER (t=${v.t})`;
-          clearTimeout(cooldownTimer);
-          cooldownTimer = setTimeout(() => {
-            banner.classList.add('hidden');
-            isScanningLocked = false;
-          }, 2500);
+          banner.innerText = `⚠ EXPIRED OR FUTURE VOUCHER (t=${v.t})`;
+          setTimeout(() => { banner.classList.add('hidden'); isScanningLocked = false; }, 2500);
           return;
         }
 
-        // Use pubkey prefix + nonce as replay key (handles multiple payer devices)
+        // Replay Protection (pub:nonce)
         const nonceKey = txIdentity(v);
-
-        // Check for double-spend
         if (knownNonces.has(nonceKey)) {
           isScanningLocked = true;
           banner.classList.remove('hidden');
           banner.style.background = "var(--danger-bg)";
-          banner.style.border = "1px solid var(--danger)";
           banner.style.color = "var(--danger)";
-          banner.textContent = `⚠ DOUBLE-SPEND DETECTED! (Nonce #${v.n} already settled)`;
+          banner.innerText = `⚠ DOUBLE-SPEND BLOCKED! (Nonce #${v.n} already verified)`;
           if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
-
-          clearTimeout(cooldownTimer);
-          cooldownTimer = setTimeout(() => {
-            banner.classList.add('hidden');
-            isScanningLocked = false;
-          }, 2500);
+          setTimeout(() => { banner.classList.add('hidden'); isScanningLocked = false; }, 2500);
           return;
         }
 
-        // Verify Ed25519 signature
+        // Cryptographic Ed25519 detached signature verification
         const canonical = `${v.payer}|${v.payee}|${v.amt}|${v.n}|${v.t}`;
         const msgBytes = new TextEncoder().encode(canonical);
-        let sigBytes, pubBytes;
-        try {
-          sigBytes = Uint8Array.from(atob(v.sig), c => c.charCodeAt(0));
-          pubBytes = Uint8Array.from(atob(v.pub), c => c.charCodeAt(0));
-        } catch (decodeErr) {
-          isScanningLocked = true;
-          banner.classList.remove('hidden');
-          banner.style.background = "var(--danger-bg)";
-          banner.style.border = "1px solid var(--danger)";
-          banner.style.color = "var(--danger)";
-          banner.textContent = "⚠ MALFORMED SIGNATURE OR KEY!";
-          setTimeout(() => {
-            banner.classList.add('hidden');
-            isScanningLocked = false;
-          }, 2000);
-          return;
-        }
+        const sigBytes = b64ToUint8(v.sig);
+        const pubBytes = b64ToUint8(v.pub);
 
         if (pubBytes.length !== 32 || sigBytes.length !== 64) {
-          isScanningLocked = true;
-          banner.classList.remove('hidden');
-          banner.style.background = "var(--danger-bg)";
-          banner.style.border = "1px solid var(--danger)";
-          banner.style.color = "var(--danger)";
-          banner.textContent = "⚠ INVALID KEY OR SIGNATURE LENGTH!";
-          setTimeout(() => {
-            banner.classList.add('hidden');
-            isScanningLocked = false;
-          }, 2000);
-          return;
+          throw new Error("Invalid key or signature length");
         }
 
         const isValid = nacl.sign.detached.verify(msgBytes, sigBytes, pubBytes);
-
         if (!isValid) {
           isScanningLocked = true;
           banner.classList.remove('hidden');
           banner.style.background = "var(--danger-bg)";
-          banner.style.border = "1px solid var(--danger)";
           banner.style.color = "var(--danger)";
-          banner.textContent = "⚠ INVALID SIGNATURE!";
-          setTimeout(() => {
-            banner.classList.add('hidden');
-            isScanningLocked = false;
-          }, 2000);
+          banner.innerText = "⚠ FRAUD ATTEMPT: INVALID ED25519 SIGNATURE!";
+          setTimeout(() => { banner.classList.add('hidden'); isScanningLocked = false; }, 2500);
           return;
         }
 
-        // Verification successful
+        // Check Registered Key Binding if payer is a seeded demo identity
+        const payerUname = v.payer.split('@')[0].toLowerCase();
+        if (DEMO_SEEDS_B64[payerUname]) {
+          const expectedPub = uint8ToB64(nacl.sign.keyPair.fromSeed(b64ToUint8(DEMO_SEEDS_B64[payerUname])).publicKey);
+          if (v.pub !== expectedPub) {
+            isScanningLocked = true;
+            banner.classList.remove('hidden');
+            banner.style.background = "var(--danger-bg)";
+            banner.style.color = "var(--danger)";
+            banner.innerText = `⚠ KEY BINDING MISMATCH: Unauthorized public key for ${v.payer}`;
+            setTimeout(() => { banner.classList.add('hidden'); isScanningLocked = false; }, 2500);
+            return;
+          }
+        }
+
+        // Verification Succeeded!
         isScanningLocked = true;
         banner.classList.add('hidden');
         playSuccessChime();
         if (navigator.vibrate) navigator.vibrate(200);
 
-        const mLedger = getLocalLedger('merchant');
-        mLedger.unshift({ ...v, targetDeviceId: CURRENT_DEVICE_ID, synced: false });
-        saveLocalLedger('merchant', mLedger);
+        // Record receipt in merchant ledger and persist replay protection
         knownNonces.add(nonceKey);
         persistNonces();
-        renderLedger('merchant');
-        triggerAutoSync('merchant');
 
-        // Show green modal with 3s lockout
-        document.getElementById('modalAmount').innerText = v.amt;
+        const mLedger = getLocalLedger('merchant');
+        mLedger.unshift({ ...v, targetDeviceId: CURRENT_DEVICE_ID, synced: false, syncStatus: "offline" });
+        saveLocalLedger('merchant', mLedger);
+
+        // Credit receiver simulated balance
+        if (currentUser.vpa === v.payee) {
+          currentUser.balance += v.amt;
+          localStorage.setItem('airupi_auth_user', JSON.stringify(currentUser));
+          renderBalance();
+        }
+
+        triggerAutoSync('merchant');
+        renderHomeActivity();
+
+        // Show green success modal
+        document.getElementById('modalAmount').innerText = v.amt.toLocaleString('en-IN');
         document.getElementById('modalPayer').innerText = v.payer;
         document.getElementById('modalNonce').innerText = '#' + v.n;
         document.getElementById('modalTime').innerText = new Date(v.t * 1000).toLocaleTimeString();
@@ -784,50 +1277,129 @@
 
         const nextBtn = document.getElementById('modalNextBtn');
         nextBtn.disabled = true;
-        nextBtn.style.opacity = "0.5";
         nextBtn.innerText = "VERIFYING (3s)...";
 
         let countdown = 3;
-        const countInterval = setInterval(() => {
+        const interval = setInterval(() => {
           countdown -= 1;
           if (countdown > 0) {
             nextBtn.innerText = `READY IN (${countdown}s)...`;
           } else {
-            clearInterval(countInterval);
+            clearInterval(interval);
             nextBtn.disabled = false;
-            nextBtn.style.opacity = "1";
             nextBtn.innerText = "SCAN NEXT";
           }
         }, 1000);
 
-      } catch (err) {}
+      } catch (err) {
+        banner.classList.remove('hidden');
+        banner.style.background = "var(--danger-bg)";
+        banner.style.color = "var(--danger)";
+        banner.innerText = "⚠ MALFORMED QR VOUCHER PAYLOAD";
+        setTimeout(() => { banner.classList.add('hidden'); isScanningLocked = false; }, 2000);
+      }
     }
 
     function dismissSuccessAndResume() {
       document.getElementById('successModal').classList.add('hidden');
-      setTimeout(() => { isScanningLocked = false; }, 1500);
+      setTimeout(() => { isScanningLocked = false; }, 1200);
     }
 
-    // --- 9. Background Auto-Sync Engine ---
+    // --- 10. Ledger Rendering ---
+    function renderTxRow(tx, isPayer) {
+      const sign = isPayer ? "-" : "+";
+      const color = isPayer ? "var(--danger)" : "var(--ok)";
+      const counterparty = isPayer ? (tx.payee || "merchant@airupi") : (tx.payer || "payer@airupi");
+      const badge = tx.syncStatus === 'conflict'
+        ? `<span class="pill btn-sm" style="color: var(--danger); border-color: var(--danger);">CONFLICT ⚠</span>`
+        : tx.syncStatus === 'reconciled'
+        ? `<span class="pill btn-sm" style="color: var(--ok); border-color: var(--ok);">RECONCILED ✓</span>`
+        : tx.synced
+        ? `<span class="pill btn-sm" style="color: var(--ac); border-color: var(--ac);">RECEIVED ✓</span>`
+        : `<span class="pill btn-sm" style="color: var(--warn); border-color: var(--warn);">OFFLINE ⏳</span>`;
+
+      return `
+        <li class="tx-item mono">
+          <div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <b style="color: ${color}; font-size: 14px;">${sign}₹${tx.amt.toLocaleString('en-IN')}</b>
+              ${badge}
+            </div>
+            <div style="font-size: 11px; color: var(--mu); margin-top: 3px;">
+              Party: <span style="color: var(--tx);">${counterparty}</span> | Nonce #${tx.n}
+            </div>
+          </div>
+          <div style="text-align: right; font-size: 11px; color: var(--mu);">
+            <div>${new Date(tx.t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+            <small style="font-size: 9px;">${tx.targetDeviceId || 'OPTICAL'}</small>
+          </div>
+        </li>
+      `;
+    }
+
+    function renderHomeActivity() {
+      const p = getLocalLedger('payer');
+      const m = getLocalLedger('merchant');
+      const combined = [
+        ...p.map(x => ({ ...x, _role: 'payer' })),
+        ...m.map(x => ({ ...x, _role: 'merchant' }))
+      ].sort((a, b) => b.t - a.t).slice(0, 4);
+
+      const listEl = document.getElementById('homeTxList');
+      if (combined.length === 0) {
+        listEl.innerHTML = `<li><small>No transactions recorded yet</small></li>`;
+        return;
+      }
+      listEl.innerHTML = combined.map(tx => renderTxRow(tx, tx._role === 'payer')).join('');
+    }
+
+    function setHistFilter(f) {
+      histFilter = f;
+      document.getElementById('hfAll').classList.toggle('on', f === 'a');
+      document.getElementById('hfSent').classList.toggle('on', f === 's');
+      document.getElementById('hfRecv').classList.toggle('on', f === 'r');
+      renderFullLedger();
+    }
+
+    function renderFullLedger() {
+      const p = getLocalLedger('payer').map(x => ({ ...x, _role: 'payer' }));
+      const m = getLocalLedger('merchant').map(x => ({ ...x, _role: 'merchant' }));
+      let all = [...p, ...m].sort((a, b) => b.t - a.t);
+
+      if (histFilter === 's') all = p;
+      if (histFilter === 'r') all = m;
+
+      const listEl = document.getElementById('fullLedgerList');
+      if (all.length === 0) {
+        listEl.innerHTML = `<li><small>No records matching filter</small></li>`;
+        return;
+      }
+      listEl.innerHTML = all.map(tx => renderTxRow(tx, tx._role === 'payer')).join('');
+    }
+
+    // --- 11. Background Auto-Sync Engine ---
+    let syncBusy = { payer: false, merchant: false };
+
     async function triggerAutoSync(role) {
       if (!navigator.onLine) {
         updateNetworkBadge(false);
         return;
       }
-
       if (syncBusy[role]) return;
-      const unsynced = getLocalLedger(role).filter(tx => !tx.synced).slice(0, 100);
+
+      const ledger = getLocalLedger(role);
+      const unsynced = ledger.filter(tx => !tx.synced).slice(0, 100);
       if (unsynced.length === 0) {
         updateNetworkBadge(true);
         return;
       }
 
       const endpoint = role === 'payer' ? '/api/sync/payer' : '/api/sync/merchant';
-
       syncBusy[role] = true;
+
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 2500);
+        const timeoutId = setTimeout(() => controller.abort(), 3500);
 
         const res = await fetch(endpoint, {
           method: 'POST',
@@ -840,20 +1412,15 @@
         if (res.ok) {
           const data = await res.json();
           if (data && Array.isArray(data.results)) {
-            const statuses = new Map(data.results.map(result => [result.identity, result.status]));
+            const statusMap = new Map(data.results.map(r => [r.identity, r.status]));
             const updated = getLocalLedger(role).map(tx => {
-              const status = statuses.get(txIdentity(tx));
-              return status ? { ...tx, synced: status === 'received' || status === 'already_received', syncStatus: status } : tx;
+              const st = statusMap.get(txIdentity(tx));
+              return st ? { ...tx, synced: st === 'received' || st === 'already_received', syncStatus: st } : tx;
             });
             saveLocalLedger(role, updated);
-            renderLedger(role);
+            renderHomeActivity();
+            if (currentActiveView === 'hist') renderFullLedger();
             updateNetworkBadge(true);
-
-            const indicator = document.getElementById('syncIndicator');
-            if (indicator) {
-              indicator.style.background = "var(--success)";
-              setTimeout(() => { indicator.style.background = "#94a3b8"; }, 2000);
-            }
           }
         }
       } catch (err) {
@@ -864,42 +1431,110 @@
     }
 
     function updateNetworkBadge(isOnline) {
-      const badge = document.getElementById('networkStatusBadge');
+      const badge = document.getElementById('netPill');
       if (!badge) return;
       if (isOnline) {
-        badge.innerText = "ONLINE: SYNC READY";
-        badge.style.background = "rgba(16,185,129,0.15)";
-        badge.style.color = "var(--success)";
-        badge.style.border = "1px solid var(--success)";
+        badge.innerText = "● Online";
+        badge.className = "pill on";
       } else {
-        badge.innerText = "AIR-GAP: OFFLINE";
-        badge.style.background = "var(--danger-bg)";
-        badge.style.color = "var(--danger)";
-        badge.style.border = "1px solid var(--danger)";
+        badge.innerText = "● Offline · Air-Gap";
+        badge.className = "pill offline";
       }
     }
 
+    // --- 12. Admin Data Fetcher ---
+    async function refreshAdminData() {
+      try {
+        const [uRes, aRes, rRes] = await Promise.all([
+          fetch('/api/admin/users'),
+          fetch('/api/admin/audit'),
+          fetch('/api/reconciliation')
+        ]);
+
+        if (uRes.ok) {
+          const uData = await uRes.json();
+          document.getElementById('adminCountUsers').innerText = uData.users.length;
+          const tbody = document.querySelector('#adminUsersTable tbody');
+          tbody.innerHTML = uData.users.map(u => `
+            <tr class="mono">
+              <td><b>${u.username}</b><br><small>${u.name}</small></td>
+              <td><span class="pill btn-sm">${u.role}</span></td>
+              <td>${u.vpa}</td>
+              <td><b>₹${u.balance.toLocaleString('en-IN')}</b></td>
+              <td><small>${u.pub_key.substring(0, 16)}...</small></td>
+            </tr>
+          `).join('');
+        }
+
+        if (rRes.ok) {
+          const rData = await rRes.json();
+          const reconciledCount = rData.results.filter(r => r.status === 'reconciled').length;
+          const conflictCount = rData.results.filter(r => r.status === 'conflict').length;
+          document.getElementById('adminCountConflicts').innerText = conflictCount;
+
+          const tbody = document.querySelector('#adminReconTable tbody');
+          tbody.innerHTML = rData.results.map(r => {
+            const stColor = r.status === 'reconciled' ? 'var(--ok)' : r.status === 'conflict' ? 'var(--danger)' : 'var(--warn)';
+            return `
+              <tr class="mono">
+                <td><small>${r.identity.substring(0, 20)}...</small></td>
+                <td><b style="color: ${stColor};">${r.status.toUpperCase()}</b></td>
+                <td>${r.status === 'missing_payer' ? '❌' : '✓ Observed'}</td>
+                <td>${r.status === 'missing_merchant' ? '❌' : '✓ Observed'}</td>
+              </tr>
+            `;
+          }).join('');
+        }
+
+        if (aRes.ok) {
+          const aData = await aRes.json();
+          const tbody = document.querySelector('#adminAuditTable tbody');
+          tbody.innerHTML = aData.audit_logs.map(l => `
+            <tr class="mono">
+              <td><small>${new Date(l.timestamp * 1000).toLocaleTimeString()}</small></td>
+              <td><b>${l.action}</b></td>
+              <td>${l.username || 'System'}</td>
+              <td><small>${l.details}</small></td>
+            </tr>
+          `).join('');
+        }
+      } catch (e) {}
+    }
+
+    // --- 13. Theme Toggle ---
+    const themeBtn = document.getElementById('themePill');
+    themeBtn.onclick = () => {
+      const next = document.documentElement.dataset.t === 'd' ? 'l' : 'd';
+      document.documentElement.dataset.t = next;
+      localStorage.setItem('airupi_theme', next);
+    };
+    const savedTheme = localStorage.getItem('airupi_theme') || 'd';
+    document.documentElement.dataset.t = savedTheme;
+
+    // Online / Offline Listeners
     window.addEventListener('online', () => {
+      updateNetworkBadge(true);
       triggerAutoSync('payer');
       triggerAutoSync('merchant');
     });
+    window.addEventListener('offline', () => updateNetworkBadge(false));
 
     setInterval(() => {
       if (navigator.onLine) {
         triggerAutoSync('payer');
         triggerAutoSync('merchant');
-      } else {
-        updateNetworkBadge(false);
       }
     }, 5000);
 
     // Initial render
-    renderLedger('payer');
+    updateProfileUI();
+    renderHomeActivity();
+    updateNetworkBadge(navigator.onLine);
 
-    // --- 10. Service Worker Registration ---
+    // --- 14. Service Worker Registration ---
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js')
-        .then(reg => console.log('[AirUPI] SW registered, scope:', reg.scope))
+        .then(reg => console.log('[AirUPI] SW registered:', reg.scope))
         .catch(err => console.warn('[AirUPI] SW registration failed:', err));
     }
   </script>

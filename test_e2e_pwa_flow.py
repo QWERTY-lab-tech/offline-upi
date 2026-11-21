@@ -18,18 +18,16 @@ import urllib.request
 import urllib.error
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-BASE_URL = "http://127.0.0.1:5000"
+import server
+test_client = server.app.test_client()
 
 def get(path):
-    req = urllib.request.Request(f"{BASE_URL}{path}")
-    with urllib.request.urlopen(req) as resp:
-        return resp.status, resp.read(), dict(resp.headers)
+    resp = test_client.get(path)
+    return resp.status_code, resp.data, dict(resp.headers)
 
 def post(path, data):
-    body = json.dumps(data).encode("utf-8")
-    req = urllib.request.Request(f"{BASE_URL}{path}", data=body, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req) as resp:
-        return resp.status, json.loads(resp.read().decode("utf-8"))
+    resp = test_client.post(path, json=data)
+    return resp.status_code, resp.get_json()
 
 def run_tests():
     print("=" * 60)

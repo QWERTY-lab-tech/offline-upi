@@ -1,16 +1,18 @@
 """
 Automated End-to-End Browser Test Suite for Air-UPI using Playwright & Chrome
-Tests:
+Tests the complete multi-user system, authoritative ledger, and updated payment UX:
 1. Startup: No false modal, clean hero dashboard, responsive UI
-2. Header controls: Theme toggle, Balance visibility toggle, User modal toggle
-3. Authentication: Invalid login error handling, Quick login for all roles (Sender, Receiver, Merchant, Admin)
-4. Admin Dashboard: Seeded users table, Reconciliation ledger, Security audit trail
-5. Payment Flow: Send Money, PIN entry, Voucher Minting with Ed25519 signature & QR rendering
-6. Optical POS Flow: Merchant scan, Ed25519 offline verification, Success modal with receipt details, Modal dismissal
-7. Security: Replay protection prevents double-spending the same voucher
-8. Ledger: History view, role filtering, local ledger persistence
-9. Sync & Reconciliation: Server sync endpoints, bidirectional reconciliation
-10. PWA Offline: Service Worker caching allows offline reload
+2. Header controls: Theme toggle, Balance visibility toggle
+3. User Registration: Sign Up (new user 'maya'), duplicate rejection, reserved admin rejection, initial demo balance ₹10,000
+4. Profile & Admin Restriction: Normal users cannot see or access Admin console
+5. Authentication: Sign out, Login as 'sender'
+6. Voucher Minting: Sender mints offline voucher for maya@airupi (₹500) with Ed25519 signature & QR
+7. Recipient View: Login as 'maya', verify Receive QR view
+8. Optical Scan & Verification: Maya scans voucher, verified offline receipt modal with correct details
+9. Replay Protection: Scanning duplicate voucher blocked with DOUBLE-SPEND BLOCKED banner
+10. Authoritative Ledger & Balances: Payer debited (-₹500 -> ₹14,500), Recipient credited (+₹500 -> ₹10,500), transactions SETTLED
+11. Admin Switch Console: Admin login (admin/admin123), view seeded accounts + registered user, reconciliation ledger, audit trail
+12. PWA Offline: Service Worker caching allows offline reload
 """
 
 import os
@@ -41,7 +43,22 @@ def wait_for_server(url, timeout=15):
         time.sleep(0.5)
     return False
 
+def reset_test_db():
+    import sqlite3
+    conn = sqlite3.connect("airupi_sync.db")
+    conn.execute("DELETE FROM users WHERE username = 'maya'")
+    conn.execute("DELETE FROM settlements WHERE payer_vpa IN ('maya@airupi', 'sender@airupi') OR payee_vpa IN ('maya@airupi', 'sender@airupi')")
+    conn.execute("DELETE FROM payer_transactions WHERE payer IN ('maya@airupi', 'sender@airupi') OR payee IN ('maya@airupi', 'sender@airupi')")
+    conn.execute("DELETE FROM merchant_transactions WHERE payer IN ('maya@airupi', 'sender@airupi') OR payee IN ('maya@airupi', 'sender@airupi')")
+    conn.execute("UPDATE users SET balance = 15000 WHERE username = 'sender'")
+    conn.execute("UPDATE users SET balance = 5000 WHERE username = 'receiver'")
+    conn.execute("UPDATE users SET balance = 50000 WHERE username = 'merchant'")
+    conn.execute("UPDATE users SET balance = 10000 WHERE username = 'rishi'")
+    conn.commit()
+    conn.close()
+
 def run_browser_tests():
+    reset_test_db()
     os.makedirs(ARTIFACT_DIR, exist_ok=True)
     server_proc = None
 
@@ -70,7 +87,7 @@ def run_browser_tests():
             log("Launching Google Chrome via Playwright...")
             browser = p.chromium.launch(channel="chrome", headless=True)
             context = browser.new_context(
-                viewport={"width": 430, "height": 932}, # iPhone 14 Pro Max mobile viewport
+                viewport={"width": 430, "height": 932}, # Mobile viewport
                 user_agent="Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
             )
             page = context.new_page()
@@ -81,18 +98,17 @@ def run_browser_tests():
             page.on("pageerror", lambda err: console_errors.append(f"[PAGE_ERROR] {err}"))
 
             # -------------------------------------------------------------
-            # STEP 1: Initial Load & Startup Verification (Problem A & B)
+            # STEP 1: Initial Load & Startup Verification
             # -------------------------------------------------------------
             log("Step 1: Navigating to Air-UPI...")
             page.goto(BASE_URL + "/", wait_until="networkidle")
             page.wait_for_timeout(1000)
 
-            # Success modal MUST NOT be visible on startup!
+            # Success modal MUST NOT be visible on startup
             success_modal = page.locator("#successModal")
-            is_success_visible = success_modal.is_visible()
-            assert not is_success_visible, "FAILURE: successModal is visible on startup! Problem A not fixed."
+            assert not success_modal.is_visible(), "FAILURE: successModal is visible on startup!"
             
-            # Account modal MUST NOT be visible on startup!
+            # Account modal MUST NOT be visible on startup
             account_modal = page.locator("#accountModal")
             assert not account_modal.is_visible(), "FAILURE: accountModal is visible on startup!"
 
@@ -106,7 +122,7 @@ def run_browser_tests():
 
             screenshot_path = os.path.join(ARTIFACT_DIR, "step1_clean_startup.png")
             page.screenshot(path=screenshot_path)
-            log(f"✅ PASS: Clean startup verified. No blocking modals. Screenshot: {screenshot_path}")
+            log(f"✅ PASS: Clean startup verified. Screenshot: {screenshot_path}")
             passed_steps.append("Step 1: Clean startup without false modals")
 
             # -------------------------------------------------------------
@@ -139,92 +155,128 @@ def run_browser_tests():
             passed_steps.append("Step 2: Theme toggle and balance masking")
 
             # -------------------------------------------------------------
-            # STEP 3: Account Switching & Authentication (Problem C)
+            # STEP 3: Real User Registration & Initial Demo Balance
             # -------------------------------------------------------------
-            log("Step 3: Testing Multi-User Account Switching & Auth...")
+            log("Step 3: Testing User Registration & Auth Lifecycle...")
             user_pill = page.locator("#userPill")
             user_pill.click()
             page.wait_for_timeout(300)
             assert account_modal.is_visible(), "Account modal failed to open upon clicking userPill"
 
             # Test invalid login error display
-            page.fill("#loginUsername", "nonexistent_user")
+            page.fill("#loginUsername", "nonexistent_user_99")
             page.fill("#loginPassword", "wrongpass")
-            page.click("button:has-text('Sign In')")
+            page.click("#authFormLogin button[type='submit']")
             page.wait_for_timeout(500)
             err_msg = page.locator("#loginErrorMsg").inner_text()
             assert "invalid" in err_msg.lower() or "error" in err_msg.lower(), f"Unexpected error msg: {err_msg}"
-            log("✅ PASS: Invalid login correctly rejected with visible error message.")
+            log("✅ PASS: Invalid login rejected with visible error message.")
 
-            # Quick login as Receiver
-            page.click("button:has-text('Receiver (Priya)')")
-            page.wait_for_selector("#topUserName:has-text('Priya')", timeout=5000)
-            assert not account_modal.is_visible(), "Account modal should be dismissed after quickLogin"
+            # Switch to Create Account tab
+            page.click("#authTabBtnRegister")
+            page.wait_for_timeout(200)
+
+            # Test duplicate username rejection
+            page.fill("#regName", "Duplicate Sender")
+            page.fill("#regUsername", "sender")
+            page.fill("#regPassword", "password123")
+            page.click("#authFormRegister button[type='submit']")
+            page.wait_for_timeout(500)
+            reg_err = page.locator("#regErrorMsg").inner_text()
+            assert "already" in reg_err.lower() or "taken" in reg_err.lower(), f"Unexpected duplicate error: {reg_err}"
+            log("✅ PASS: Duplicate registration rejected.")
+
+            # Test reserved admin username
+            page.fill("#regUsername", "admin")
+            page.click("#authFormRegister button[type='submit']")
+            page.wait_for_timeout(300)
+            reg_err = page.locator("#regErrorMsg").inner_text()
+            assert "reserved" in reg_err.lower(), f"Expected reserved admin error, got: {reg_err}"
+            log("✅ PASS: Reserved admin registration prevented.")
+
+            # Register new user 'maya'
+            page.fill("#regName", "Maya Iyer")
+            page.fill("#regUsername", "maya")
+            page.fill("#regPassword", "password123")
+            page.click("#authFormRegister button[type='submit']")
+            page.wait_for_timeout(1000)
+
+            # Modal should close and session should update
+            assert not account_modal.is_visible(), "Account modal should close after successful registration"
             top_user = page.locator("#topUserName").inner_text()
-            assert "Priya" in top_user, f"Expected 'Priya' in topUserName, got '{top_user}'"
+            assert "Maya" in top_user, f"Expected 'Maya' in topUserName, got '{top_user}'"
             vpa = page.locator("#heroVpa").inner_text()
-            assert vpa == "receiver@airupi", f"Expected 'receiver@airupi', got '{vpa}'"
+            assert vpa == "maya@airupi", f"Expected 'maya@airupi', got '{vpa}'"
+            bal = page.locator("#heroBalance").inner_text()
+            assert bal == "₹10,000", f"Expected initial demo balance '₹10,000', got '{bal}'"
 
-            # Quick login as Merchant
-            user_pill.click()
-            page.wait_for_selector("#accountModal:not(.hidden)", timeout=3000)
-            page.click("button:has-text('Merchant (Kiran POS)')")
-            page.wait_for_selector("#v-qr:not(.hidden)", timeout=5000)
+            screenshot_path = os.path.join(ARTIFACT_DIR, "step2_user_registration.png")
+            page.screenshot(path=screenshot_path)
+            log(f"✅ PASS: User 'maya' registered with ₹10,000 balance. Screenshot: {screenshot_path}")
+            passed_steps.append("Step 3: User registration and demo balance")
+
+            # -------------------------------------------------------------
+            # STEP 4: Profile View & Admin Access Protection
+            # -------------------------------------------------------------
+            log("Step 4: Testing Profile View & Admin Restrictions...")
+            page.click("button[data-v='profile']")
+            page.wait_for_timeout(400)
+            assert page.locator("#v-profile").is_visible(), "Profile view not visible"
+            prof_name = page.locator("#profileName").inner_text()
+            assert "Maya Iyer" in prof_name, f"Expected 'Maya Iyer' in profileName, got '{prof_name}'"
+            prof_bal = page.locator("#profileBalance").inner_text()
+            assert "10,000" in prof_bal, f"Expected 10,000 in profileBalance, got '{prof_bal}'"
+
+            # Admin navigation and console must NOT be visible to regular user
+            assert not page.locator("#navAdminBtn").is_visible(), "Admin nav button must be hidden for regular user"
+            assert not page.locator("#adminAccessBtnWrap").is_visible(), "Admin access button must be hidden for regular user"
+
+            # Attempt direct client navigation to admin
+            page.evaluate("navGo('admin')")
+            page.wait_for_timeout(500)
+            banner_text = page.locator("#verdictBanner").inner_text()
+            assert "Access Denied" in banner_text, f"Expected Access Denied banner, got: {banner_text}"
+            assert not page.locator("#v-admin").is_visible(), "Admin view must remain hidden after unauthorized access"
+            log("✅ PASS: Profile view and Admin restrictions verified.")
+            passed_steps.append("Step 4: Profile view and admin security protection")
+
+            # -------------------------------------------------------------
+            # STEP 5: Sign Out & Sign In as Sender (Aarav)
+            # -------------------------------------------------------------
+            log("Step 5: Testing Sign Out and Sign In as Sender...")
+            page.click("button[data-v='profile']")
+            page.wait_for_timeout(400)
+            page.click("#v-profile button:has-text('Sign Out')")
+            page.wait_for_timeout(500)
+            assert account_modal.is_visible(), "Account modal should appear after sign out"
+
+            page.fill("#loginUsername", "sender")
+            page.fill("#loginPassword", "sender123")
+            page.click("#authFormLogin button[type='submit']")
+            page.wait_for_timeout(800)
+
+            assert not account_modal.is_visible(), "Modal should dismiss after sender login"
             top_user = page.locator("#topUserName").inner_text()
-            assert "Kiran" in top_user, f"Expected 'Kiran' in topUserName, got '{top_user}'"
-
-            screenshot_path = os.path.join(ARTIFACT_DIR, "step3_merchant_view.png")
-            page.screenshot(path=screenshot_path)
-            log(f"✅ PASS: Merchant account loaded. Screenshot: {screenshot_path}")
-
-            # Quick login as Admin
-            user_pill.click()
-            page.wait_for_selector("#accountModal:not(.hidden)", timeout=3000)
-            page.click("button:has-text('Switch Admin')")
-            page.wait_for_selector("#v-admin:not(.hidden)", timeout=5000)
-
-            # Check admin data tables
-            page.wait_for_selector("#adminUsersTable tbody tr", timeout=5000)
-            user_count = page.locator("#adminCountUsers").inner_text()
-            assert user_count in ("5", "6"), f"Expected 5 users, got '{user_count}'"
-            users_rows = page.locator("#adminUsersTable tbody tr").count()
-            assert users_rows >= 5, f"Expected at least 5 user rows, got {users_rows}"
-
-            audit_rows = page.locator("#adminAuditTable tbody tr").count()
-            assert audit_rows >= 1, "Expected audit trail rows in admin view"
-
-            screenshot_path = os.path.join(ARTIFACT_DIR, "step4_admin_dashboard.png")
-            page.screenshot(path=screenshot_path)
-            log(f"✅ PASS: Admin dashboard loaded and populated. Screenshot: {screenshot_path}")
-            passed_steps.append("Step 3: Multi-user auth & admin dashboard verified")
+            assert "Aarav" in top_user or "Sender" in top_user, f"Expected sender in topUserName, got: {top_user}"
+            log("✅ PASS: Sign out and login as Sender successful.")
+            passed_steps.append("Step 5: Sign out and login as Sender")
 
             # -------------------------------------------------------------
-            # STEP 4: Voucher Minting (Sender -> Merchant)
+            # STEP 6: Voucher Minting (Sender -> Maya)
             # -------------------------------------------------------------
-            log("Step 4: Testing Offline Voucher Minting (Sender)...")
-            # Switch back to Sender
-            user_pill.click()
-            page.wait_for_selector("#accountModal:not(.hidden)", timeout=3000)
-            page.click("button:has-text('Sender (Aarav)')")
-            page.wait_for_selector("#topUserName:has-text('Aarav')", timeout=5000)
-
-            # Navigate to Pay tab
+            log("Step 6: Testing Voucher Minting for maya@airupi...")
             page.click("button[data-v='send']")
             page.wait_for_timeout(400)
-            send_view = page.locator("#v-send")
-            assert send_view.is_visible(), "Send view not visible after clicking Pay tab"
+            assert page.locator("#v-send").is_visible(), "Send view not visible"
 
-            # Fill amount and note
-            page.fill("#sendRecipient", "merchant@airupi")
-            page.fill("#sendAmount", "350")
-            page.fill("#sendNote", "Tea and Samosas")
+            page.fill("#sendRecipient", "maya@airupi")
+            page.fill("#sendAmount", "500")
+            page.fill("#sendNote", "Lunch with Maya")
             page.fill("#sendPin", "1234")
 
-            # Click MINT
             page.click("#btnMintVoucher")
             page.wait_for_timeout(800)
 
-            # Verify QR code is rendered
             qr_container = page.locator("#voucherQrContainer")
             assert qr_container.is_visible(), "Voucher QR container did not appear after minting!"
             qr_canvas_count = page.locator("#qrcode-display canvas").count()
@@ -232,45 +284,75 @@ def run_browser_tests():
             assert qr_canvas_count > 0 or qr_img_count > 0, "No QR canvas or image was generated!"
 
             res_msg = page.locator("#sendResultMsg").inner_text()
-            assert "Signed offline token" in res_msg, f"Unexpected sendResultMsg: {res_msg}"
+            assert "Signed offline voucher" in res_msg, f"Unexpected sendResultMsg: {res_msg}"
 
-            screenshot_path = os.path.join(ARTIFACT_DIR, "step5_voucher_minted.png")
+            # Check Pending Outgoing shows ₹500
+            pending_out = page.locator("#statPendingOut").inner_text()
+            assert "500" in pending_out, f"Expected ₹500 in statPendingOut, got: {pending_out}"
+
+            screenshot_path = os.path.join(ARTIFACT_DIR, "step3_voucher_minted.png")
             page.screenshot(path=screenshot_path)
             log(f"✅ PASS: Offline voucher minted with Ed25519 signature & QR rendered. Screenshot: {screenshot_path}")
-            passed_steps.append("Step 4: Voucher minting and QR generation")
+            passed_steps.append("Step 6: Voucher minting and pending balance reservation")
 
             # -------------------------------------------------------------
-            # STEP 5: Merchant Scan & Offline Ed25519 Verification
+            # STEP 7: Switch to Maya & Receive Money View
             # -------------------------------------------------------------
-            log("Step 5: Testing Merchant Receipt Verification & Success Modal...")
-            # Switch account to Merchant
+            log("Step 7: Switching to Maya and testing Receive QR...")
             user_pill.click()
-            page.wait_for_selector("#accountModal:not(.hidden)", timeout=3000)
-            page.click("button:has-text('Merchant (Kiran POS)')")
-            page.wait_for_selector("#topUserName:has-text('Kiran')", timeout=5000)
-
-            # Go to QR/POS view
-            page.click("button[data-v='qr']")
-            page.wait_for_timeout(400)
-
-            # Click Quick Test Scan
-            page.click("button:has-text('Quick Test Scan (Latest Minted)')")
+            page.wait_for_timeout(300)
+            page.fill("#loginUsername", "maya")
+            page.fill("#loginPassword", "password123")
+            page.click("#authFormLogin button[type='submit']")
             page.wait_for_timeout(800)
 
-            # Verify SUCCESS MODAL appears with correct verified details!
+            assert not account_modal.is_visible()
+            assert "Maya" in page.locator("#topUserName").inner_text()
+
+            page.click("button[data-v='receive']")
+            page.wait_for_timeout(400)
+            assert page.locator("#v-receive").is_visible(), "Receive view not visible"
+            static_vpa = page.locator("#staticQrVpa").inner_text()
+            assert static_vpa == "maya@airupi", f"Expected 'maya@airupi', got '{static_vpa}'"
+            assert page.locator("#staticReceiveQr canvas, #staticReceiveQr img").count() > 0, "Receive QR not rendered"
+
+            screenshot_path = os.path.join(ARTIFACT_DIR, "step4_receive_qr.png")
+            page.screenshot(path=screenshot_path)
+            log(f"✅ PASS: Receive QR view verified. Screenshot: {screenshot_path}")
+            passed_steps.append("Step 7: Receive view and static QR code")
+
+            # -------------------------------------------------------------
+            # STEP 8: Optical Scan & Ed25519 Offline Verification
+            # -------------------------------------------------------------
+            log("Step 8: Testing Optical Scan & Offline Verification...")
+            page.click("button[data-v='scan']")
+            page.wait_for_timeout(400)
+            assert page.locator("#v-scan").is_visible(), "Scan view not visible"
+
+            # Open simulation tool details and execute scan
+            page.locator("#v-scan details summary").click()
+            page.wait_for_timeout(300)
+            page.click("#btnSimulateScan")
+            page.wait_for_timeout(800)
+
+            # Verified Success Modal MUST appear
             assert success_modal.is_visible(), "FAILURE: successModal did NOT appear after valid QR scan!"
             modal_amt = page.locator("#modalAmount").inner_text()
-            assert modal_amt == "350", f"Expected modalAmount '350', got '{modal_amt}'"
+            assert modal_amt == "500", f"Expected modalAmount '500', got '{modal_amt}'"
             modal_payer = page.locator("#modalPayer").inner_text()
             assert modal_payer == "sender@airupi", f"Expected modalPayer 'sender@airupi', got '{modal_payer}'"
             modal_nonce = page.locator("#modalNonce").inner_text()
-            assert "#" in modal_nonce, f"Expected nonce identifier in modalNonce, got '{modal_nonce}'"
+            assert "#" in modal_nonce, f"Expected nonce in modalNonce, got '{modal_nonce}'"
 
-            screenshot_path = os.path.join(ARTIFACT_DIR, "step6_signature_verified_modal.png")
+            # Subtitle check
+            modal_sub = page.locator("#successModal p").inner_text()
+            assert "awaiting reconciliation" in modal_sub.lower(), f"Unexpected subtitle: {modal_sub}"
+
+            screenshot_path = os.path.join(ARTIFACT_DIR, "step5_signature_verified_modal.png")
             page.screenshot(path=screenshot_path)
-            log(f"✅ PASS: Offline voucher verified, receipt displayed in modal! Screenshot: {screenshot_path}")
+            log(f"✅ PASS: Offline voucher verified offline! Screenshot: {screenshot_path}")
 
-            # Wait for countdown on button to enable
+            # Wait for button cooldown
             next_btn = page.locator("#modalNextBtn")
             for _ in range(8):
                 if not next_btn.is_disabled():
@@ -279,71 +361,125 @@ def run_browser_tests():
 
             # Dismiss modal
             next_btn.click()
-            page.wait_for_timeout(1500) # wait for isScanningLocked cooldown (1200ms)
-            assert not success_modal.is_visible(), "FAILURE: successModal did not dismiss after clicking SCAN NEXT!"
-            log("✅ PASS: Success modal dismissed cleanly, UI responsive.")
-            passed_steps.append("Step 5: Merchant scan, Ed25519 verification & receipt modal")
+            page.wait_for_timeout(1500)
+            assert not success_modal.is_visible(), "FAILURE: successModal did not dismiss!"
+            log("✅ PASS: Success modal dismissed cleanly.")
+            passed_steps.append("Step 8: Offline voucher verification and receipt modal")
 
             # -------------------------------------------------------------
-            # STEP 6: Replay Protection Check
+            # STEP 9: Replay Protection Check
             # -------------------------------------------------------------
-            log("Step 6: Testing Replay Protection on Duplicate Scan...")
-            # Attempt to scan the exact same voucher again
-            page.click("button:has-text('Quick Test Scan (Latest Minted)')")
+            log("Step 9: Testing Replay Protection on Duplicate Scan...")
+            if not page.locator("#btnSimulateScan").is_visible():
+                page.locator("#v-scan details summary").click()
+                page.wait_for_timeout(200)
+            page.click("#btnSimulateScan")
             page.wait_for_selector("#verdictBanner:not(.hidden)", timeout=4000)
-            verdict_banner = page.locator("#verdictBanner")
-            assert not success_modal.is_visible(), "FAILURE: Replay protection failed! Success modal appeared on duplicate scan!"
-            banner_text = verdict_banner.inner_text()
-            assert "DOUBLE-SPEND" in banner_text or "REPLAY" in banner_text or "BLOCKED" in banner_text, f"Unexpected banner text: {banner_text}"
+            assert not success_modal.is_visible(), "FAILURE: Success modal appeared on duplicate scan!"
+            banner_text = page.locator("#verdictBanner").inner_text()
+            assert "DOUBLE-SPEND" in banner_text or "REPLAY" in banner_text or "BLOCKED" in banner_text, f"Unexpected banner: {banner_text}"
 
-            screenshot_path = os.path.join(ARTIFACT_DIR, "step7_replay_blocked.png")
+            screenshot_path = os.path.join(ARTIFACT_DIR, "step6_replay_blocked.png")
             page.screenshot(path=screenshot_path)
-            log(f"✅ PASS: Replay protection caught duplicate voucher! Banner: {banner_text}. Screenshot: {screenshot_path}")
-            passed_steps.append("Step 6: Replay protection caught duplicate spend")
+            log(f"✅ PASS: Replay protection caught duplicate spend! Screenshot: {screenshot_path}")
+            passed_steps.append("Step 9: Replay protection blocked duplicate spend")
 
             # -------------------------------------------------------------
-            # STEP 7: Transaction History & Local Ledgers
+            # STEP 10: Authoritative Settlement & Working Balances
             # -------------------------------------------------------------
-            log("Step 7: Testing Voucher Ledger & Filter Tabs...")
+            log("Step 10: Testing Authoritative Settlement & Balances...")
+            # Trigger background sync and balance refresh
+            page.evaluate("async () => { await triggerAutoSync('merchant'); await triggerAutoSync('payer'); await refreshUserBalances(); }")
+            page.wait_for_timeout(2000)
+
+            # Maya's balance should now be credited: ₹10,000 + ₹500 = ₹10,500
+            maya_bal = page.locator("#heroBalance").inner_text()
+            assert "10,500" in maya_bal, f"Expected '10,500' in Maya balance, got: {maya_bal}"
+            stat_avail = page.locator("#statAvailableBal").inner_text()
+            assert "10,500" in stat_avail, f"Expected '10,500' in statAvailableBal, got: {stat_avail}"
+
+            # Check Maya's History view for SETTLED transaction
             page.click("button[data-v='hist']")
             page.wait_for_timeout(400)
+            hist_items = page.locator("#fullLedgerList li.tx-row")
+            assert hist_items.count() >= 1, "Expected at least 1 record in Maya's history"
+            ledger_text = page.locator("#fullLedgerList").inner_text()
+            assert "500" in ledger_text, "Expected ₹500 in ledger"
+            assert "SETTLED" in ledger_text or "RECONCILED" in ledger_text, f"Expected SETTLED badge in ledger, got: {ledger_text}"
 
-            hist_items = page.locator("#fullLedgerList li").count()
-            assert hist_items >= 1, "Expected at least 1 record in ledger"
-
-            # Test filter buttons
-            page.click("#hfRecv")
-            page.wait_for_timeout(200)
-            page.click("#hfSent")
-            page.wait_for_timeout(200)
-            page.click("#hfAll")
-            page.wait_for_timeout(200)
-
-            screenshot_path = os.path.join(ARTIFACT_DIR, "step8_transaction_ledger.png")
+            screenshot_path = os.path.join(ARTIFACT_DIR, "step7_receiver_settled.png")
             page.screenshot(path=screenshot_path)
-            log(f"✅ PASS: History ledger rendered and filtered cleanly. Screenshot: {screenshot_path}")
-            passed_steps.append("Step 7: History ledger rendered and filtered")
+            log(f"✅ PASS: Recipient balance credited to ₹10,500 and ledger settled. Screenshot: {screenshot_path}")
+
+            # Switch back to Sender to verify authoritative debit
+            user_pill.click()
+            page.wait_for_timeout(300)
+            page.fill("#loginUsername", "sender")
+            page.fill("#loginPassword", "sender123")
+            page.click("#authFormLogin button[type='submit']")
+            page.wait_for_timeout(800)
+
+            page.evaluate("async () => { await refreshUserBalances(); }")
+            page.wait_for_timeout(1000)
+
+            # Sender's balance should be debited: ₹15,000 - ₹500 = ₹14,500
+            sender_bal = page.locator("#heroBalance").inner_text()
+            assert "14,500" in sender_bal, f"Expected '14,500' in Sender balance, got: {sender_bal}"
+
+            # Pending Outgoing should now be ₹0 after settlement
+            pending_out = page.locator("#statPendingOut").inner_text()
+            assert "0" in pending_out, f"Expected '₹0' in statPendingOut after settlement, got: {pending_out}"
+
+            # Sender's History should show SETTLED debit
+            page.click("button[data-v='hist']")
+            page.wait_for_timeout(400)
+            sender_ledger_text = page.locator("#fullLedgerList").inner_text()
+            assert "500" in sender_ledger_text, "Expected ₹500 in sender ledger"
+            assert "SETTLED" in sender_ledger_text or "RECONCILED" in sender_ledger_text, f"Expected SETTLED in sender ledger: {sender_ledger_text}"
+
+            screenshot_path = os.path.join(ARTIFACT_DIR, "step8_sender_settled.png")
+            page.screenshot(path=screenshot_path)
+            log(f"✅ PASS: Sender balance debited to ₹14,500 and settled. Screenshot: {screenshot_path}")
+            passed_steps.append("Step 10: Authoritative settlement, ledger commit and balance updates")
 
             # -------------------------------------------------------------
-            # STEP 8: Backend Sync & Reconciliation
+            # STEP 11: Admin Console & Audit Trail
             # -------------------------------------------------------------
-            log("Step 8: Verifying Backend Sync & Reconciliation...")
-            # Wait for background auto-sync
-            page.wait_for_timeout(3000)
+            log("Step 11: Testing Admin Switch Console & Audit Trail...")
+            user_pill.click()
+            page.wait_for_timeout(300)
+            page.fill("#loginUsername", "admin")
+            page.fill("#loginPassword", "admin123")
+            page.click("#authFormLogin button[type='submit']")
+            page.wait_for_timeout(800)
 
-            # Check reconciliation status on server
-            req = urllib.request.Request(BASE_URL + "/api/reconciliation")
-            with urllib.request.urlopen(req, timeout=3) as resp:
-                assert resp.status == 200
-                recon_json = json.loads(resp.read().decode("utf-8"))
-            assert "results" in recon_json
-            log(f"Reconciliation results: {recon_json['results']}")
-            passed_steps.append("Step 8: Backend sync & reconciliation verified")
+            # Admin navigation button should now be visible!
+            assert page.locator("#navAdminBtn").is_visible(), "Admin nav button must be visible for admin user"
+            page.click("#navAdminBtn")
+            page.wait_for_timeout(500)
+            assert page.locator("#v-admin").is_visible(), "Admin view not visible"
+
+            # Check seeded users + newly registered maya in admin table
+            page.wait_for_selector("#adminUsersTable tbody tr", timeout=5000)
+            users_rows = page.locator("#adminUsersTable tbody tr").count()
+            assert users_rows >= 6, f"Expected at least 6 user rows (5 seeded + maya), got {users_rows}"
+            users_text = page.locator("#adminUsersTable tbody").inner_text()
+            assert "maya" in users_text, "Newly registered user 'maya' not found in admin table"
+
+            # Check audit logs
+            page.wait_for_selector("#adminAuditTable tbody tr", timeout=5000)
+            audit_rows = page.locator("#adminAuditTable tbody tr").count()
+            assert audit_rows >= 1, "Expected audit trail rows in admin view"
+
+            screenshot_path = os.path.join(ARTIFACT_DIR, "step9_admin_dashboard.png")
+            page.screenshot(path=screenshot_path)
+            log(f"✅ PASS: Admin console loaded with {users_rows} users and audit trail. Screenshot: {screenshot_path}")
+            passed_steps.append("Step 11: Admin console, user directory and audit trail")
 
             # -------------------------------------------------------------
-            # STEP 9: Service Worker & Offline PWA Behavior (Problem D)
+            # STEP 12: PWA Offline Mode & Service Worker
             # -------------------------------------------------------------
-            log("Step 9: Testing PWA Offline Mode & Service Worker...")
+            log("Step 12: Testing PWA Offline Reload...")
             # Verify Service Worker is active
             sw_ready = page.evaluate("() => 'serviceWorker' in navigator && navigator.serviceWorker.controller !== null")
             log(f"Service Worker controller active: {sw_ready}")
@@ -352,7 +488,7 @@ def run_browser_tests():
             context.set_offline(True)
             page.wait_for_timeout(500)
 
-            # Reload page in offline mode!
+            # Reload page in offline mode
             log("Reloading page while completely offline...")
             page.reload(wait_until="domcontentloaded")
             page.wait_for_timeout(1000)
@@ -366,23 +502,17 @@ def run_browser_tests():
             net_pill_text = page.locator("#netPill").inner_text()
             assert "Offline" in net_pill_text or "●" in net_pill_text, f"Unexpected netPill: {net_pill_text}"
 
-            screenshot_path = os.path.join(ARTIFACT_DIR, "step9_offline_pwa_reload.png")
+            screenshot_path = os.path.join(ARTIFACT_DIR, "step10_offline_pwa_reload.png")
             page.screenshot(path=screenshot_path)
-            log(f"✅ PASS: PWA successfully reloaded offline from cache v4! Screenshot: {screenshot_path}")
-            passed_steps.append("Step 9: Service Worker offline caching verified")
+            log(f"✅ PASS: PWA successfully reloaded offline from cache! Screenshot: {screenshot_path}")
+            passed_steps.append("Step 12: Service Worker offline caching verified")
 
             # Restore online
             context.set_offline(False)
             page.wait_for_timeout(500)
 
-            # Check for console errors
-            if console_errors:
-                log(f"Note: Recorded console logs/warnings during session: {len(console_errors)}")
-                for ce in console_errors[:5]:
-                    log(f"  {ce}")
-
             browser.close()
-            log("\n🎉 ALL 9 COMPREHENSIVE PLAYWRIGHT BROWSER TESTS PASSED!")
+            log("\n🎉 ALL 12 COMPREHENSIVE PLAYWRIGHT BROWSER TESTS PASSED!")
 
     finally:
         if server_proc:

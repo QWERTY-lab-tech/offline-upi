@@ -93,6 +93,20 @@ def init_sync_db():
             ip_address TEXT
         )
     """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS settlements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            pub_key TEXT NOT NULL,
+            nonce INTEGER NOT NULL,
+            payer_vpa TEXT NOT NULL,
+            payee_vpa TEXT NOT NULL,
+            amount_rupees INTEGER NOT NULL,
+            amount_paise INTEGER NOT NULL,
+            settled_at INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            UNIQUE(pub_key, nonce)
+        )
+    """)
 
     # Seed demo accounts if not already present
     existing_users = set(row[0] for row in c.execute("SELECT username FROM users").fetchall())
@@ -118,6 +132,86 @@ def init_sync_db():
     conn.close()
 
 init_sync_db()
+
+# ---------------------------------------------------------------------------
+# Simulated Authoritative Settlement Engine (Integer Paise & Rupees)
+# ---------------------------------------------------------------------------
+def process_settlements(conn=None):
+    """
+    Atomically settle matching reconciled vouchers between registered accounts.
+    Debits sender and credits receiver in integer amounts without floating-point math.
+    Idempotent and strictly protected by settlements table UNIQUE(pub_key, nonce).
+    """
+    close_after = False
+    if conn is None:
+        conn = get_db()
+        close_after = True
+    try:
+        cur = conn.cursor()
+        query = """
+            SELECT p.pub_key, p.nonce, p.payer, p.payee, p.amount, p.timestamp, p.signature
+            FROM payer_transactions p
+            INNER JOIN merchant_transactions m
+                ON p.pub_key = m.pub_key AND p.nonce = m.nonce
+            WHERE p.payer = m.payer
+              AND p.payee = m.payee
+              AND p.amount = m.amount
+              AND p.timestamp = m.timestamp
+              AND p.signature = m.signature
+              AND NOT EXISTS (
+                  SELECT 1 FROM settlements s
+                  WHERE s.pub_key = p.pub_key AND s.nonce = p.nonce
+              )
+            ORDER BY p.id ASC
+        """
+        candidates = cur.execute(query).fetchall()
+        for tx in candidates:
+            pub_key = tx["pub_key"]
+            nonce = tx["nonce"]
+            payer_vpa = tx["payer"]
+            payee_vpa = tx["payee"]
+            amt_rupees = tx["amount"]
+            amt_paise = amt_rupees * 100
+            now = int(time.time())
+
+            payer_row = conn.execute("SELECT id, balance FROM users WHERE LOWER(vpa) = LOWER(?)", (payer_vpa,)).fetchone()
+            if not payer_row:
+                # Payer not in users table (e.g. synthetic test voucher)
+                conn.execute(
+                    "INSERT INTO settlements (pub_key, nonce, payer_vpa, payee_vpa, amount_rupees, amount_paise, settled_at, status) VALUES (?,?,?,?,?,?,?,'settled')",
+                    (pub_key, nonce, payer_vpa, payee_vpa, amt_rupees, amt_paise, now)
+                )
+                continue
+
+            if payer_row["balance"] < amt_rupees:
+                # Insufficient funds to settle
+                conn.execute(
+                    "INSERT INTO settlements (pub_key, nonce, payer_vpa, payee_vpa, amount_rupees, amount_paise, settled_at, status) VALUES (?,?,?,?,?,?,?,'rejected_insufficient_funds')",
+                    (pub_key, nonce, payer_vpa, payee_vpa, amt_rupees, amt_paise, now)
+                )
+                log_audit("SETTLEMENT_REJECTED", f"Insufficient funds for {payer_vpa} to settle ₹{amt_rupees}", user_id=payer_row["id"], username=payer_vpa, conn=conn)
+                continue
+
+            # Atomic transfer: debit payer, credit payee
+            conn.execute("UPDATE users SET balance = balance - ? WHERE id = ?", (amt_rupees, payer_row["id"]))
+            
+            payee_row = conn.execute("SELECT id FROM users WHERE LOWER(vpa) = LOWER(?)", (payee_vpa,)).fetchone()
+            if payee_row:
+                conn.execute("UPDATE users SET balance = balance + ? WHERE id = ?", (amt_rupees, payee_row["id"]))
+
+            conn.execute(
+                "INSERT INTO settlements (pub_key, nonce, payer_vpa, payee_vpa, amount_rupees, amount_paise, settled_at, status) VALUES (?,?,?,?,?,?,?,'settled')",
+                (pub_key, nonce, payer_vpa, payee_vpa, amt_rupees, amt_paise, now)
+            )
+            log_audit("SETTLEMENT_COMPLETED", f"Settled ₹{amt_rupees} from {payer_vpa} to {payee_vpa}", user_id=payer_row["id"], username=payer_vpa, conn=conn)
+
+        conn.commit()
+    finally:
+        if close_after and conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 # ---------------------------------------------------------------------------
 # Audit Logger Helper
@@ -184,6 +278,88 @@ def service_worker():
 # ---------------------------------------------------------------------------
 # Auth API
 # ---------------------------------------------------------------------------
+@app.route("/api/auth/register", methods=["POST"])
+def auth_register():
+    data = request.get_json(silent=True) or {}
+    name = data.get("name", "").strip()
+    username = data.get("username", "").strip().lower()
+    password = data.get("password", "").strip()
+    pub_key = data.get("pub_key", "").strip()
+
+    if not name or len(name) < 2 or len(name) > 60:
+        return jsonify(error="Name must be between 2 and 60 characters"), 400
+    if not username or len(username) < 3 or len(username) > 30 or not username.replace("_", "").isalnum():
+        return jsonify(error="Username must be 3-30 alphanumeric characters"), 400
+    if username in ("admin", "root", "system"):
+        return jsonify(error="This username is reserved"), 400
+    if not password or len(password) < 6:
+        return jsonify(error="Password must be at least 6 characters"), 400
+
+    vpa = f"{username}@airupi"
+    conn = get_db()
+    existing = conn.execute("SELECT id FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(vpa) = LOWER(?)", (username, vpa)).fetchone()
+    if existing:
+        conn.close()
+        return jsonify(error="Username or VPA already registered"), 409
+
+    if not pub_key or len(pub_key) != 44:
+        # Generate genuine Ed25519 keypair if not provided
+        priv = Ed25519PrivateKey.generate()
+        pub_key = base64.b64encode(priv.public_key().public_bytes_raw()).decode("ascii")
+
+    pwd_hash = generate_password_hash(password)
+    initial_balance = 10000  # Default initial simulated balance: ₹10,000
+    now = int(time.time())
+
+    cur = conn.cursor()
+    cur.execute("""
+        INSERT INTO users (username, password_hash, name, vpa, role, balance, pub_key, created_at)
+        VALUES (?, ?, ?, ?, 'user', ?, ?, ?)
+    """, (username, pwd_hash, name, vpa, initial_balance, pub_key, now))
+    new_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+
+    session["user_id"] = new_id
+    session["username"] = username
+    session["role"] = "user"
+
+    log_audit("REGISTER_SUCCESS", f"New user registered: {username} ({vpa})", new_id, username)
+
+    user_data = {
+        "id": new_id,
+        "username": username,
+        "name": name,
+        "vpa": vpa,
+        "role": "user",
+        "balance": initial_balance,
+        "pub_key": pub_key
+    }
+    return jsonify(status="ok", user=user_data), 201
+
+@app.route("/api/auth/enroll-key", methods=["POST"])
+def auth_enroll_key():
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    data = request.get_json(silent=True) or {}
+    pub_key = data.get("pub_key", "").strip()
+    if not pub_key or len(pub_key) != 44:
+        return jsonify(error="Invalid public key format"), 400
+    try:
+        raw = base64.b64decode(pub_key, validate=True)
+        if len(raw) != 32:
+            raise ValueError()
+    except Exception:
+        return jsonify(error="Invalid Ed25519 public key"), 400
+
+    conn = get_db()
+    conn.execute("UPDATE users SET pub_key = ? WHERE id = ?", (pub_key, user["id"]))
+    conn.commit()
+    conn.close()
+    log_audit("KEY_ENROLLED", f"Enrolled public key for user {user['username']}", user["id"], user["username"])
+    return jsonify(status="ok", pub_key=pub_key)
+
 @app.route("/api/auth/login", methods=["POST"])
 def auth_login():
     data = request.get_json(silent=True) or {}
@@ -254,11 +430,51 @@ def user_transactions():
     vpa = user["vpa"]
     cur = conn.cursor()
 
-    payer_txs = [dict(r) for r in cur.execute("SELECT *, 'payer' as role_side FROM payer_transactions WHERE payer = ? OR payee = ? ORDER BY id DESC", (vpa, vpa)).fetchall()]
-    merchant_txs = [dict(r) for r in cur.execute("SELECT *, 'merchant' as role_side FROM merchant_transactions WHERE payer = ? OR payee = ? ORDER BY id DESC", (vpa, vpa)).fetchall()]
+    # Process any pending settlements first
+    process_settlements(conn=conn)
+
+    # Fetch updated authoritative balance
+    u_row = conn.execute("SELECT balance FROM users WHERE id = ?", (user["id"],)).fetchone()
+    current_balance = u_row["balance"] if u_row else user["balance"]
+
+    payer_txs = [dict(r) for r in cur.execute("SELECT *, 'payer' as role_side FROM payer_transactions WHERE LOWER(payer) = LOWER(?) OR LOWER(payee) = LOWER(?) ORDER BY id DESC", (vpa, vpa)).fetchall()]
+    merchant_txs = [dict(r) for r in cur.execute("SELECT *, 'merchant' as role_side FROM merchant_transactions WHERE LOWER(payer) = LOWER(?) OR LOWER(payee) = LOWER(?) ORDER BY id DESC", (vpa, vpa)).fetchall()]
+
+    settlement_map = {
+        (r["pub_key"], r["nonce"]): r["status"]
+        for r in cur.execute("SELECT pub_key, nonce, status FROM settlements").fetchall()
+    }
+    payer_keys = {(r["pub_key"], r["nonce"]) for r in cur.execute("SELECT pub_key, nonce FROM payer_transactions").fetchall()}
+    merchant_keys = {(r["pub_key"], r["nonce"]) for r in cur.execute("SELECT pub_key, nonce FROM merchant_transactions").fetchall()}
+
+    all_txs = []
+    seen = set()
+    for tx in payer_txs + merchant_txs:
+        key = (tx["pub_key"], tx["nonce"])
+        if key in seen:
+            continue
+        seen.add(key)
+        if key in settlement_map:
+            tx["status"] = settlement_map[key]
+        elif key in payer_keys and key in merchant_keys:
+            tx["status"] = "reconciled"
+        else:
+            tx["status"] = "synced"
+        all_txs.append(tx)
+
+    all_txs.sort(key=lambda x: x["timestamp"], reverse=True)
     conn.close()
 
-    return jsonify(status="ok", transactions=payer_txs + merchant_txs)
+    return jsonify(status="ok", balance=current_balance, transactions=all_txs)
+
+@app.route("/api/settlement/process", methods=["POST"])
+def settlement_process():
+    conn = get_db()
+    try:
+        process_settlements(conn=conn)
+        return jsonify(status="ok")
+    finally:
+        conn.close()
 
 # ---------------------------------------------------------------------------
 # Admin API
@@ -331,6 +547,21 @@ def validate(rec, conn=None):
                     conn.close()
                 except Exception:
                     pass
+    elif rec["payer"] != "rishi@airupi":
+        close_after = False
+        try:
+            if conn is None:
+                conn = get_db()
+                close_after = True
+            user_row = conn.execute("SELECT pub_key FROM users WHERE LOWER(vpa) = LOWER(?)", (rec["payer"],)).fetchone()
+            if user_row and user_row["pub_key"] != rec["pub"]:
+                raise ValueError(f"unauthorized public key for registered identity {rec['payer']}")
+        finally:
+            if close_after and conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
 def sync(role):
     data = request.get_json(silent=True)
@@ -363,6 +594,8 @@ def sync(role):
                 results.append({"identity": ident, "status": "rejected", "reason": str(exc)})
                 log_audit("VOUCHER_REJECTED", f"Rejected {role} record {ident}: {str(exc)}", conn=conn)
         conn.commit()
+        # Atomically settle any matching reconciled vouchers
+        process_settlements(conn=conn)
     finally:
         conn.close()
     return jsonify(results=results)

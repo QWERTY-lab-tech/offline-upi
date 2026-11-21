@@ -27,10 +27,23 @@ class MultiUserTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.tmp.cleanup()
+        import gc
+        gc.collect()
+        try:
+            cls.tmp.cleanup()
+        except Exception:
+            pass
 
     def setUp(self):
         self.client = self.app.test_client()
+        conn = self.server.get_db()
+        conn.execute("UPDATE users SET balance = 15000 WHERE username = 'sender'")
+        conn.execute("UPDATE users SET balance = 5000 WHERE username = 'receiver'")
+        conn.execute("UPDATE users SET balance = 50000 WHERE username = 'merchant'")
+        conn.execute("UPDATE users SET balance = 0 WHERE username = 'admin'")
+        conn.execute("UPDATE users SET balance = 10000 WHERE username = 'rishi'")
+        conn.commit()
+        conn.close()
 
     def login(self, username, password):
         return self.client.post("/api/auth/login", json={"username": username, "password": password})
@@ -175,6 +188,113 @@ class MultiUserTests(unittest.TestCase):
 
         recon_res2 = self.client.get("/api/reconciliation").get_json()["results"]
         self.assertIn({"identity": f"{sender_pub_b64}:9102", "status": "reconciled"}, recon_res2)
+
+        # 3. Verify Atomic Settlement debited Sender and credited Receiver & Merchant!
+        # Sender started with 15000, sent 350 to receiver and 850 to merchant -> expected balance: 15000 - 350 - 850 = 13800
+        sender_db = self.server.get_db().execute("SELECT balance FROM users WHERE username = 'sender'").fetchone()
+        self.assertEqual(sender_db["balance"], 13800)
+
+        # Receiver started with 5000, received 350 -> expected balance: 5350
+        receiver_db = self.server.get_db().execute("SELECT balance FROM users WHERE username = 'receiver'").fetchone()
+        self.assertEqual(receiver_db["balance"], 5350)
+
+        # Merchant started with 50000, received 850 -> expected balance: 50850
+        merchant_db = self.server.get_db().execute("SELECT balance FROM users WHERE username = 'merchant'").fetchone()
+        self.assertEqual(merchant_db["balance"], 50850)
+
+    def test_registration_and_account_lifecycle(self):
+        # 1. Successful user registration
+        reg_payload = {
+            "name": "Kavita Verma",
+            "username": "kavita",
+            "password": "kavitapassword123"
+        }
+        res = self.client.post("/api/auth/register", json=reg_payload)
+        self.assertEqual(res.status_code, 201)
+        data = res.get_json()
+        self.assertEqual(data["status"], "ok")
+        self.assertEqual(data["user"]["username"], "kavita")
+        self.assertEqual(data["user"]["vpa"], "kavita@airupi")
+        self.assertEqual(data["user"]["role"], "user") # Not admin!
+        self.assertEqual(data["user"]["balance"], 10000) # Initial ₹10,000 demo balance
+        self.assertTrue(len(data["user"]["pub_key"]) == 44) # 32-byte Ed25519 pubkey in b64
+
+        # 2. Session should be established
+        me_res = self.client.get("/api/auth/me")
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.get_json()["user"]["username"], "kavita")
+
+        # 3. Duplicate registration rejected
+        dup_res = self.client.post("/api/auth/register", json=reg_payload)
+        self.assertEqual(dup_res.status_code, 409)
+
+        # 4. Reserved username rejected
+        res_admin = self.client.post("/api/auth/register", json={"name": "Bad Guy", "username": "admin", "password": "password123"})
+        self.assertEqual(res_admin.status_code, 400)
+
+        # 5. Short password rejected
+        res_short = self.client.post("/api/auth/register", json={"name": "Short Pwd", "username": "shortpwd", "password": "123"})
+        self.assertEqual(res_short.status_code, 400)
+
+        # 6. Logout and log back in with new account
+        self.logout()
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        login_res = self.login("kavita", "kavitapassword123")
+        self.assertEqual(login_res.status_code, 200)
+        self.assertEqual(login_res.get_json()["user"]["username"], "kavita")
+
+    def test_settlement_idempotency_and_insufficient_funds(self):
+        # Create a test sender and receiver with custom keys
+        priv1 = Ed25519PrivateKey.generate()
+        pub1_b64 = base64.b64encode(priv1.public_key().public_bytes_raw()).decode()
+        reg1 = self.client.post("/api/auth/register", json={"name": "User One", "username": "user1", "password": "userone123", "pub_key": pub1_b64})
+        self.assertEqual(reg1.status_code, 201)
+
+        reg2 = self.client.post("/api/auth/register", json={"name": "User Two", "username": "user2", "password": "usertwo123"})
+        self.assertEqual(reg2.status_code, 201)
+
+        # User1 (balance 10000) sends 2000 to User2
+        amt, nonce, t = 2000, 9901, 1700000300
+        canon = f"user1@airupi|user2@airupi|{amt}|{nonce}|{t}".encode()
+        sig = base64.b64encode(priv1.sign(canon)).decode()
+        rec = {"v": "1", "payer": "user1@airupi", "payee": "user2@airupi", "amt": amt, "n": nonce, "t": t, "pub": pub1_b64, "sig": sig}
+
+        # Sync payer and merchant
+        self.client.post("/api/sync/payer", json={"deviceId": "DEV-U1", "records": [rec]})
+        self.client.post("/api/sync/merchant", json={"deviceId": "DEV-U2", "records": [rec]})
+
+        # Check balances: User1 = 8000, User2 = 12000
+        db = self.server.get_db()
+        u1 = db.execute("SELECT balance FROM users WHERE username = 'user1'").fetchone()
+        u2 = db.execute("SELECT balance FROM users WHERE username = 'user2'").fetchone()
+        self.assertEqual(u1["balance"], 8000)
+        self.assertEqual(u2["balance"], 12000)
+
+        # Idempotency: re-syncing the same records must NOT debit/credit again!
+        self.client.post("/api/sync/payer", json={"deviceId": "DEV-U1", "records": [rec]})
+        self.client.post("/api/sync/merchant", json={"deviceId": "DEV-U2", "records": [rec]})
+        self.server.process_settlements()
+        u1_again = db.execute("SELECT balance FROM users WHERE username = 'user1'").fetchone()
+        u2_again = db.execute("SELECT balance FROM users WHERE username = 'user2'").fetchone()
+        self.assertEqual(u1_again["balance"], 8000) # Unchanged!
+        self.assertEqual(u2_again["balance"], 12000) # Unchanged!
+
+        # Insufficient funds test: User1 tries to send 50,000 (has only 8000)
+        amt_huge = 50000
+        nonce_huge = 9902
+        canon_huge = f"user1@airupi|user2@airupi|{amt_huge}|{nonce_huge}|{t}".encode()
+        sig_huge = base64.b64encode(priv1.sign(canon_huge)).decode()
+        rec_huge = {"v": "1", "payer": "user1@airupi", "payee": "user2@airupi", "amt": amt_huge, "n": nonce_huge, "t": t, "pub": pub1_b64, "sig": sig_huge}
+
+        self.client.post("/api/sync/payer", json={"deviceId": "DEV-U1", "records": [rec_huge]})
+        self.client.post("/api/sync/merchant", json={"deviceId": "DEV-U2", "records": [rec_huge]})
+
+        # Balances should NOT have changed!
+        u1_final = db.execute("SELECT balance FROM users WHERE username = 'user1'").fetchone()
+        u2_final = db.execute("SELECT balance FROM users WHERE username = 'user2'").fetchone()
+        self.assertEqual(u1_final["balance"], 8000)
+        self.assertEqual(u2_final["balance"], 12000)
+        db.close()
 
 if __name__ == "__main__":
     unittest.main()

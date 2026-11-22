@@ -14,6 +14,15 @@ app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 
+@app.after_request
+def add_security_headers(response):
+    """Enforce strict cache control on all API routes to prevent stale session exposure."""
+    if request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
 # ---------------------------------------------------------------------------
 # Database: browser-side sync ledger (separate from npci_server.py's bank.db)
 # ---------------------------------------------------------------------------

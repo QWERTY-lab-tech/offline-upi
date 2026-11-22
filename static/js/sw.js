@@ -35,7 +35,6 @@ self.addEventListener('fetch', (e) => {
 
   // Never cache API requests or service worker itself
   if (url.pathname.startsWith('/api/') || url.pathname === '/sw.js') {
-    e.respondWith(fetch(e.request));
     return;
   }
 

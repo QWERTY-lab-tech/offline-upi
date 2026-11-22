@@ -126,6 +126,35 @@ def run_browser_tests():
             passed_steps.append("Step 1: Clean startup without false modals")
 
             # -------------------------------------------------------------
+            # STEP 1b: Mobile Viewport & Responsive Overflow Check (Bug 3)
+            # -------------------------------------------------------------
+            log("Step 1b: Testing Mobile Viewports (320px, 360px, 390px, 430px) for zero horizontal overflow...")
+            viewports = [
+                {"width": 320, "height": 700},
+                {"width": 360, "height": 800},
+                {"width": 390, "height": 844},
+                {"width": 430, "height": 932}
+            ]
+            for vp in viewports:
+                page.set_viewport_size(vp)
+                page.wait_for_timeout(200)
+                for v in ['home', 'send', 'receive', 'scan', 'hist', 'profile']:
+                    page.evaluate(f"navGo('{v}')")
+                    page.wait_for_timeout(100)
+                    overflow_count = page.evaluate("""() => {
+                        const docW = document.documentElement.scrollWidth;
+                        const winW = window.innerWidth;
+                        return docW > winW ? 1 : 0;
+                    }""")
+                    assert overflow_count == 0, f"Horizontal overflow detected at {vp['width']}x{vp['height']} in view '{v}'!"
+            # Reset viewport to 430x932
+            page.set_viewport_size({"width": 430, "height": 932})
+            page.evaluate("navGo('home')")
+            page.wait_for_timeout(300)
+            log("✅ PASS: Zero horizontal overflow confirmed across 320px, 360px, 390px, 430px!")
+            passed_steps.append("Step 1b: Mobile viewport responsiveness and zero overflow (Bug 3)")
+
+            # -------------------------------------------------------------
             # STEP 2: Header Controls & Themes
             # -------------------------------------------------------------
             log("Step 2: Testing Header Controls & Theme Toggle...")
@@ -286,9 +315,25 @@ def run_browser_tests():
             res_msg = page.locator("#sendResultMsg").inner_text()
             assert "Signed offline voucher" in res_msg, f"Unexpected sendResultMsg: {res_msg}"
 
+            # Verify QR Quiet Zone Styling
+            qr_display = page.locator("#qrcode-display")
+            qr_bg = qr_display.evaluate("el => window.getComputedStyle(el).backgroundColor")
+            assert "255, 255, 255" in qr_bg or qr_bg == "rgb(255, 255, 255)", f"Expected white quiet zone, got {qr_bg}"
+
             # Check Pending Outgoing shows ₹500
             pending_out = page.locator("#statPendingOut").inner_text()
             assert "500" in pending_out, f"Expected ₹500 in statPendingOut, got: {pending_out}"
+
+            # Verify Bug 2 & Bug 1 on newly minted voucher:
+            page.click("button[data-v='home']")
+            page.wait_for_timeout(400)
+            mint_home_tx = page.locator("#homeTxList li.tx-row").first.inner_text()
+            assert "Awaiting recipient" in mint_home_tx or "Pending settlement" in mint_home_tx, f"Expected pending/awaiting status, got: {mint_home_tx}"
+            assert "SYNCED ✓" not in mint_home_tx, f"Did NOT expect green 'SYNCED ✓' on newly minted voucher: {mint_home_tx}"
+            assert "SETTLED ✓" not in mint_home_tx, f"Did NOT expect 'SETTLED ✓' on unverified voucher: {mint_home_tx}"
+            assert "−₹500" in mint_home_tx, f"Expected negative '−₹500' on outgoing voucher: {mint_home_tx}"
+            assert "To maya@airupi" in mint_home_tx, f"Expected 'To maya@airupi': {mint_home_tx}"
+            log("✅ PASS: Newly minted voucher correctly shows negative −₹500, To maya@airupi, and 'Awaiting recipient / Pending settlement ⏳' (never premature SYNCED ✓).")
 
             screenshot_path = os.path.join(ARTIFACT_DIR, "step3_voucher_minted.png")
             page.screenshot(path=screenshot_path)
@@ -315,6 +360,8 @@ def run_browser_tests():
             static_vpa = page.locator("#staticQrVpa").inner_text()
             assert static_vpa == "maya@airupi", f"Expected 'maya@airupi', got '{static_vpa}'"
             assert page.locator("#staticReceiveQr canvas, #staticReceiveQr img").count() > 0, "Receive QR not rendered"
+            recv_qr_bg = page.locator("#staticReceiveQr").evaluate("el => window.getComputedStyle(el).backgroundColor")
+            assert "255, 255, 255" in recv_qr_bg or recv_qr_bg == "rgb(255, 255, 255)", f"Expected white quiet zone, got {recv_qr_bg}"
 
             screenshot_path = os.path.join(ARTIFACT_DIR, "step4_receive_qr.png")
             page.screenshot(path=screenshot_path)
@@ -404,8 +451,9 @@ def run_browser_tests():
             hist_items = page.locator("#fullLedgerList li.tx-row")
             assert hist_items.count() >= 1, "Expected at least 1 record in Maya's history"
             ledger_text = page.locator("#fullLedgerList").inner_text()
-            assert "500" in ledger_text, "Expected ₹500 in ledger"
-            assert "SETTLED" in ledger_text or "RECONCILED" in ledger_text, f"Expected SETTLED badge in ledger, got: {ledger_text}"
+            assert "From sender@airupi" in ledger_text, f"Expected 'From sender@airupi' in Maya ledger, got: {ledger_text}"
+            assert "+₹500" in ledger_text, f"Expected positive '+₹500' in Maya ledger, got: {ledger_text}"
+            assert "SETTLED ✓" in ledger_text, f"Expected SETTLED ✓ in Maya ledger, got: {ledger_text}"
 
             screenshot_path = os.path.join(ARTIFACT_DIR, "step7_receiver_settled.png")
             page.screenshot(path=screenshot_path)
@@ -434,8 +482,9 @@ def run_browser_tests():
             page.click("button[data-v='hist']")
             page.wait_for_timeout(400)
             sender_ledger_text = page.locator("#fullLedgerList").inner_text()
-            assert "500" in sender_ledger_text, "Expected ₹500 in sender ledger"
-            assert "SETTLED" in sender_ledger_text or "RECONCILED" in sender_ledger_text, f"Expected SETTLED in sender ledger: {sender_ledger_text}"
+            assert "To maya@airupi" in sender_ledger_text, f"Expected 'To maya@airupi' in Sender ledger, got: {sender_ledger_text}"
+            assert "−₹500" in sender_ledger_text, f"Expected negative '−₹500' in Sender ledger, got: {sender_ledger_text}"
+            assert "SETTLED ✓" in sender_ledger_text, f"Expected SETTLED ✓ in Sender ledger: {sender_ledger_text}"
 
             screenshot_path = os.path.join(ARTIFACT_DIR, "step8_sender_settled.png")
             page.screenshot(path=screenshot_path)

@@ -12,6 +12,7 @@ app = Flask(__name__, template_folder="templates")
 app.secret_key = os.environ.get("AIRUPI_SECRET_KEY", "airupi-demo-dev-secret-key-2026-auth-prod")
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["TEMPLATES_AUTO_RELOAD"] = True
 
 # ---------------------------------------------------------------------------
 # Database: browser-side sync ledger (separate from npci_server.py's bank.db)
@@ -458,8 +459,12 @@ def user_transactions():
             tx["status"] = settlement_map[key]
         elif key in payer_keys and key in merchant_keys:
             tx["status"] = "reconciled"
+        elif key in payer_keys and key not in merchant_keys:
+            tx["status"] = "awaiting_recipient"
+        elif key in merchant_keys and key not in payer_keys:
+            tx["status"] = "awaiting_payer"
         else:
-            tx["status"] = "synced"
+            tx["status"] = "pending"
         all_txs.append(tx)
 
     all_txs.sort(key=lambda x: x["timestamp"], reverse=True)

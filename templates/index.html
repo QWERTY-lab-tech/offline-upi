@@ -413,6 +413,117 @@
       font-size: 12px;
       font-weight: 700;
       text-align: center;
+      word-break: break-word;
+    }
+
+    #qrcode-display canvas, #qrcode-display img, #staticReceiveQr canvas, #staticReceiveQr img {
+      max-width: 100% !important;
+      height: auto !important;
+      display: block;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 480px) {
+      header {
+        padding: 10px 12px;
+        gap: 6px;
+      }
+      .brand {
+        font-size: 16px;
+        gap: 4px;
+      }
+      .brand small {
+        display: none;
+      }
+      .pill, .user-pill-btn {
+        padding: 4px 8px;
+        font-size: 11px;
+      }
+      .user-pill-btn {
+        max-width: 120px;
+      }
+      #topUserName {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 75px;
+        display: inline-block;
+        vertical-align: bottom;
+      }
+      main {
+        padding: 8px 12px 85px;
+      }
+      .cd {
+        padding: 14px 14px;
+      }
+      .hero .bal {
+        font-size: 30px;
+      }
+    }
+
+    @media (max-width: 360px) {
+      header {
+        padding: 8px 8px;
+        gap: 4px;
+      }
+      .brand {
+        font-size: 15px;
+      }
+      .pill {
+        padding: 4px 6px;
+        font-size: 10.5px;
+      }
+      #netPill .net-text {
+        display: none;
+      }
+      .user-pill-btn {
+        max-width: 95px;
+        padding: 4px 5px;
+        font-size: 10.5px;
+      }
+      #topUserName {
+        max-width: 58px;
+      }
+      main {
+        padding: 6px 8px 80px;
+        gap: 12px;
+      }
+      .cd {
+        padding: 12px 10px;
+      }
+      .hero .bal {
+        font-size: 26px;
+      }
+      .qa {
+        gap: 6px;
+      }
+      .qa button {
+        padding: 10px 2px;
+        font-size: 9.5px;
+      }
+      .btn {
+        padding: 12px 10px;
+        font-size: 12.5px;
+        letter-spacing: 0;
+      }
+      #bottomNav {
+        width: calc(100% - 12px);
+        padding: 4px 4px;
+        bottom: 8px;
+      }
+      nav button {
+        padding: 4px 5px;
+        font-size: 9.5px;
+      }
+      nav button.fab {
+        width: 40px;
+        height: 40px;
+        margin-top: -14px;
+      }
+      .modal-card {
+        padding: 16px 12px;
+        border-radius: 16px;
+      }
     }
   </style>
 </head>
@@ -421,13 +532,13 @@
   <!-- Top Header Bar -->
   <header>
     <div class="brand">Air<span>UPI</span> <small>ZERO-RF</small></div>
-    <button class="pill" id="netPill">● Online</button>
+    <button class="pill" id="netPill">● <span class="net-text">Online</span></button>
     <button class="user-pill-btn" id="userPill" onclick="toggleAccountModal()">👤 <span id="topUserName">Sender</span></button>
     <button class="pill" id="themePill" aria-label="Toggle Theme">◐</button>
   </header>
 
   <!-- Reusable Dynamic Alert Banner -->
-  <div style="max-width: 820px; margin: 0 auto; width: 100%; padding: 0 16px;">
+  <div style="max-width: 820px; margin: 0 auto; width: 100%; padding: 0 10px;">
     <div id="verdictBanner" class="banner-alert mono hidden"></div>
   </div>
 
@@ -437,32 +548,32 @@
     <!-- ================================================================= -->
     <section class="v" id="v-home">
       <div class="cd hero">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-          <div>
-            <small id="walletRoleLabel">SIMULATED WALLET · ZERO-RF OPTICAL</small>
-            <h1 class="bal mono" id="heroBalance">₹15,000</h1>
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap;">
+          <div style="min-width: 0; flex: 1;">
+            <small id="walletRoleLabel" style="word-break: break-word;">SIMULATED WALLET · ZERO-RF OPTICAL</small>
+            <h1 class="bal mono" id="heroBalance" style="word-break: break-all;">₹15,000</h1>
           </div>
-          <button class="btn-hero" onclick="toggleBalanceVisibility()">Hide / Show</button>
+          <button class="btn-hero" onclick="toggleBalanceVisibility()" style="flex-shrink: 0;">Hide / Show</button>
         </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px;">
-          <span class="badge mono" id="heroVpa">sender@airupi</span>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;">
+          <span class="badge mono" id="heroVpa" style="word-break: break-all; max-width: 100%;">sender@airupi</span>
           <span class="badge mono" id="heroDeviceId">DEV-INIT</span>
         </div>
       </div>
 
       <!-- Working Balance Breakdown -->
-      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;">
-        <div class="cd" style="padding: 12px; text-align: center;">
-          <small style="color: var(--mu); font-size: 10px; display: block; margin-bottom: 2px;">AVAILABLE</small>
-          <b class="mono" id="statAvailableBal" style="color: var(--ok); font-size: 14px;">₹15,000</b>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;">
+        <div class="cd" style="padding: 10px 4px; text-align: center; min-width: 0;">
+          <small style="color: var(--mu); font-size: 9.5px; display: block; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">AVAILABLE</small>
+          <b class="mono" id="statAvailableBal" style="color: var(--ok); font-size: 13px; display: block; overflow: hidden; text-overflow: ellipsis;">₹15,000</b>
         </div>
-        <div class="cd" style="padding: 12px; text-align: center;">
-          <small style="color: var(--mu); font-size: 10px; display: block; margin-bottom: 2px;">PENDING OUT</small>
-          <b class="mono" id="statPendingOut" style="color: var(--warn); font-size: 14px;">₹0</b>
+        <div class="cd" style="padding: 10px 4px; text-align: center; min-width: 0;">
+          <small style="color: var(--mu); font-size: 9.5px; display: block; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">PENDING OUT</small>
+          <b class="mono" id="statPendingOut" style="color: var(--warn); font-size: 13px; display: block; overflow: hidden; text-overflow: ellipsis;">₹0</b>
         </div>
-        <div class="cd" style="padding: 12px; text-align: center;">
-          <small style="color: var(--mu); font-size: 10px; display: block; margin-bottom: 2px;">PENDING IN</small>
-          <b class="mono" id="statPendingIn" style="color: var(--ac); font-size: 14px;">₹0</b>
+        <div class="cd" style="padding: 10px 4px; text-align: center; min-width: 0;">
+          <small style="color: var(--mu); font-size: 9.5px; display: block; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">PENDING IN</small>
+          <b class="mono" id="statPendingIn" style="color: var(--ac); font-size: 13px; display: block; overflow: hidden; text-overflow: ellipsis;">₹0</b>
         </div>
       </div>
 
@@ -497,7 +608,7 @@
           <!-- Dynamic Recipient Pills -->
           <div style="margin-bottom: 12px;">
             <small style="display: block; margin-bottom: 6px; color: var(--mu);">Registered Recipients:</small>
-            <div id="recipientPillContainer" style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px;">
+            <div id="recipientPillContainer" style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch;">
               <button type="button" class="pill btn-sm" onclick="setSendRecipient('merchant@airupi')">🏪 Merchant</button>
               <button type="button" class="pill btn-sm" onclick="setSendRecipient('receiver@airupi')">📥 Receiver</button>
               <button type="button" class="pill btn-sm" onclick="setSendRecipient('rishi@airupi')">👤 Rishi</button>
@@ -510,14 +621,14 @@
           </label>
 
           <label style="margin-top: 10px;">
-            <div style="display: flex; justify-content: space-between;">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px;">
               <span>Amount (INR whole rupees)</span>
               <span id="sendAvailableNotice" class="mono" style="color: var(--ok); font-size: 11px;">Available: ₹15,000</span>
             </div>
             <input id="sendAmount" type="number" min="1" max="1000000" required value="150" class="mono" style="font-size: 24px; font-weight: 800; font-family: var(--fd);">
           </label>
 
-          <div style="display: flex; gap: 6px; margin-top: 6px;">
+          <div style="display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap;">
             <button type="button" class="pill btn-sm" onclick="adjustAmount(100)">+₹100</button>
             <button type="button" class="pill btn-sm" onclick="adjustAmount(500)">+₹500</button>
             <button type="button" class="pill btn-sm" onclick="adjustAmount(1000)">+₹1,000</button>
@@ -533,16 +644,18 @@
             <input id="sendPin" type="password" inputmode="numeric" maxlength="6" value="1234" required class="mono">
           </label>
 
-          <button class="btn" type="submit" id="btnMintVoucher" style="margin-top: 14px; width: 100%;">GENERATE SIGNED PAYMENT QR</button>
+          <button class="btn" type="submit" id="btnMintVoucher" style="margin-top: 14px; width: 100%; white-space: normal; text-align: center; line-height: 1.3;">GENERATE SIGNED PAYMENT QR</button>
         </form>
 
         <p id="sendResultMsg" class="mono" style="font-size: 12px; margin-top: 10px; min-height: 1.5em; color: var(--mu);"></p>
         
         <!-- QR Display Canvas Container -->
         <div id="voucherQrContainer" class="hidden" style="text-align: center; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--ln);">
-          <small style="font-weight: 700; color: var(--ok); display: block; margin-bottom: 8px;">✓ SIGNED ED25519 VOUCHER READY FOR SCAN</small>
-          <div id="qrcode-display" style="display: flex; justify-content: center;"></div>
-          <small class="mono" style="display: block; margin-top: 8px; word-break: break-all; color: var(--mu);" id="voucherDetailsPreview"></small>
+          <small style="font-weight: 700; color: var(--ok); display: block; margin-bottom: 10px;">✓ SIGNED ED25519 VOUCHER READY FOR SCAN</small>
+          <div style="display: flex; justify-content: center; align-items: center; width: 100%;">
+            <div id="qrcode-display" style="display: inline-flex; justify-content: center; align-items: center; background: #ffffff; padding: 14px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.25); max-width: 100%; overflow: hidden;"></div>
+          </div>
+          <small class="mono" style="display: block; margin-top: 10px; word-break: break-all; color: var(--mu); max-width: 100%;" id="voucherDetailsPreview"></small>
         </div>
       </div>
     </section>
@@ -554,7 +667,9 @@
       <h2>Receive Money</h2>
       <div class="cd" style="text-align: center;">
         <small style="display: block; margin-bottom: 10px; color: var(--mu);">Show this optical QR code to sender</small>
-        <div id="staticReceiveQr" style="background: #fff; padding: 12px; border-radius: 16px; max-width: 220px; margin: 0 auto;"></div>
+        <div style="display: flex; justify-content: center; align-items: center; width: 100%;">
+          <div id="staticReceiveQr" style="display: inline-flex; justify-content: center; align-items: center; background: #ffffff; padding: 14px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.25); max-width: 100%; overflow: hidden;"></div>
+        </div>
         <b style="display: block; margin-top: 12px; font-size: 16px;" id="staticQrVpa">sender@airupi</b>
         <small class="mono" id="staticQrPubPreview" style="color: var(--mu); display: block; margin-bottom: 14px;"></small>
         
@@ -956,6 +1071,8 @@
     // --- 5. User Profile & Balance Display ---
     function updateProfileUI() {
       if (!currentUser) return;
+      const storedNonce = parseInt(localStorage.getItem('airupi_nonce_' + (currentUser.username || '')) || '0', 10);
+      currentNonce = Math.max(0, storedNonce);
       document.getElementById('topUserName').innerText = currentUser.name.split(' ')[0] || currentUser.username;
       document.getElementById('heroVpa').innerText = currentUser.vpa;
       document.getElementById('heroDeviceId').innerText = CURRENT_DEVICE_ID;
@@ -1158,6 +1275,17 @@
           serverTxList = data.transactions || [];
           const serverStatusMap = new Map((data.transactions || []).map(t => [txIdentity(t), t.status]));
 
+          // Synchronize nonce counter to highest observed nonce so offline vouchers never collide
+          const maxServerNonce = (data.transactions || [])
+            .filter(t => (t.payer || '').toLowerCase() === myVpa)
+            .reduce((max, t) => Math.max(max, t.nonce || t.n || 0), 0);
+          const maxLocalNonce = pLedger
+            .filter(t => (t.payer || '').toLowerCase() === myVpa)
+            .reduce((max, t) => Math.max(max, t.nonce || t.n || 0), 0);
+          const storedNonce = parseInt(localStorage.getItem('airupi_nonce_' + (currentUser.username || '')) || '0', 10);
+          currentNonce = Math.max(currentNonce, storedNonce, maxServerNonce, maxLocalNonce);
+          localStorage.setItem('airupi_nonce_' + currentUser.username, currentNonce);
+
           // Update local ledgers with authoritative server status
           let pUpdated = false;
           for (const tx of pLedger) {
@@ -1261,7 +1389,8 @@
         return;
       }
 
-      currentNonce += 1;
+      const storedNonce = parseInt(localStorage.getItem('airupi_nonce_' + (currentUser.username || '')) || '0', 10);
+      currentNonce = Math.max(currentNonce, storedNonce) + 1;
       localStorage.setItem('airupi_nonce_' + currentUser.username, currentNonce);
 
       const timestamp = Math.floor(Date.now() / 1000);
@@ -1300,7 +1429,7 @@
 
       // Save to Payer Ledger as Pending
       const pLedger = getLocalLedger('payer');
-      pLedger.unshift({ ...voucher, synced: false, syncStatus: "pending" });
+      pLedger.unshift({ ...voucher, synced: false, status: "pending", syncStatus: "pending" });
       saveLocalLedger('payer', pLedger);
 
       renderHomeActivity();
@@ -1326,13 +1455,13 @@
       });
 
       // Render incoming list
-      const mLedger = getLocalLedger('merchant');
       const inList = document.getElementById('receiveIncomingList');
       if (inList) {
-        if (mLedger.length === 0) {
+        const incomingTxs = getMergedTransactions().filter(tx => getTxDirection(tx).isIncoming);
+        if (incomingTxs.length === 0) {
           inList.innerHTML = '<li><small>No incoming vouchers recorded yet</small></li>';
         } else {
-          inList.innerHTML = mLedger.slice(0, 6).map(tx => renderTxRow(tx, false)).join('');
+          inList.innerHTML = incomingTxs.slice(0, 6).map(tx => renderTxRow(tx)).join('');
         }
       }
     }
@@ -1525,31 +1654,63 @@
     }
 
     // --- 11. Ledger & History Rendering ---
-    function renderTxRow(tx, isPayer) {
-      const sign = isPayer ? "-" : "+";
-      const color = isPayer ? "var(--danger)" : "var(--ok)";
-      const counterparty = isPayer ? (tx.payee || "merchant@airupi") : (tx.payer || "payer@airupi");
+    function getTxDirection(tx) {
+      const myVpa = (currentUser && currentUser.vpa ? currentUser.vpa : '').trim().toLowerCase();
+      const payerVpa = (tx.payer || '').trim().toLowerCase();
+      const payeeVpa = (tx.payee || '').trim().toLowerCase();
+
+      const isOutgoing = Boolean(myVpa && payerVpa === myVpa);
+      const isIncoming = Boolean(myVpa && payeeVpa === myVpa);
+
+      return { isOutgoing, isIncoming, myVpa, payerVpa, payeeVpa };
+    }
+
+    function renderTxRow(tx) {
+      const { isOutgoing, isIncoming } = getTxDirection(tx);
+      let sign = "";
+      let color = "var(--tx)";
+      let counterparty = "";
+
+      if (isOutgoing) {
+        sign = "−"; // Unicode minus
+        color = "var(--danger)";
+        counterparty = `To ${tx.payee || 'payee@airupi'}`;
+      } else if (isIncoming) {
+        sign = "+";
+        color = "var(--ok)";
+        counterparty = `From ${tx.payer || 'payer@airupi'}`;
+      } else {
+        sign = "";
+        color = "var(--mu)";
+        counterparty = `${tx.payer || 'sender'} → ${tx.payee || 'receiver'}`;
+      }
       
-      const st = tx.status || tx.syncStatus || 'pending';
-      const badge = st === 'conflict'
-        ? `<span class="pill btn-sm" style="color: var(--danger); border-color: var(--danger);">CONFLICT ⚠</span>`
-        : st === 'settled'
-        ? `<span class="pill btn-sm" style="color: var(--ok); border-color: var(--ok); background: rgba(52, 211, 153, 0.1);">SETTLED ✓</span>`
-        : st === 'reconciled'
-        ? `<span class="pill btn-sm" style="color: var(--ok); border-color: var(--ok);">RECONCILED ✓</span>`
-        : st === 'synced' || tx.synced
-        ? `<span class="pill btn-sm" style="color: var(--ac); border-color: var(--ac);">SYNCED ✓</span>`
-        : st === 'verified offline'
-        ? `<span class="pill btn-sm" style="color: var(--warn); border-color: var(--warn);">VERIFIED OFFLINE ⏳</span>`
-        : `<span class="pill btn-sm" style="color: var(--warn); border-color: var(--warn);">PENDING ⏳</span>`;
+      const st = (tx.status || tx.syncStatus || 'pending').toLowerCase();
+      let badge = '';
+      if (st === 'conflict') {
+        badge = `<span class="pill btn-sm" style="color: var(--danger); border-color: var(--danger); background: var(--danger-bg);">CONFLICT ⚠</span>`;
+      } else if (st === 'rejected' || st === 'rejected_insufficient_funds') {
+        badge = `<span class="pill btn-sm" style="color: var(--danger); border-color: var(--danger); background: var(--danger-bg);">REJECTED ✕</span>`;
+      } else if (st === 'settled') {
+        badge = `<span class="pill btn-sm" style="color: var(--ok); border-color: var(--ok); background: rgba(52, 211, 153, 0.12); font-weight: 800;">SETTLED ✓</span>`;
+      } else if (st === 'reconciled') {
+        badge = `<span class="pill btn-sm" style="color: var(--ac); border-color: var(--ac); background: rgba(99, 102, 241, 0.12);">RECONCILED · PENDING SETTLEMENT</span>`;
+      } else if (st === 'verified offline') {
+        badge = `<span class="pill btn-sm" style="color: var(--warn); border-color: var(--warn); background: rgba(245, 158, 11, 0.12);">VERIFIED OFFLINE ⏳</span>`;
+      } else if (st === 'awaiting_payer' || st === 'missing_payer') {
+        badge = `<span class="pill btn-sm" style="color: var(--warn); border-color: var(--warn); background: rgba(245, 158, 11, 0.12);">Awaiting sender sync ⏳</span>`;
+      } else {
+        // 'pending', 'synced', 'received', 'awaiting_recipient', 'missing_merchant', or any unconfirmed state
+        badge = `<span class="pill btn-sm" style="color: var(--warn); border-color: var(--warn); background: rgba(245, 158, 11, 0.12);">Awaiting recipient / Pending settlement ⏳</span>`;
+      }
 
       return `
         <li class="tx-row">
-          <div>
-            <b>${counterparty}</b><br>
+          <div style="min-width: 0; flex: 1;">
+            <b style="display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px;">${counterparty}</b>
             <small class="mono" style="color: var(--mu); font-size: 11px;">Nonce #${tx.n || tx.nonce || '--'} · ${new Date((tx.t || tx.timestamp || Date.now()/1000) * 1000).toLocaleTimeString()}</small>
           </div>
-          <div style="text-align: right;">
+          <div style="text-align: right; flex-shrink: 0;">
             <b class="mono" style="color: ${color}; font-size: 15px;">${sign}₹${(tx.amt || tx.amount || 0).toLocaleString('en-IN')}</b><br>
             ${badge}
           </div>
@@ -1558,10 +1719,19 @@
     }
 
     function getMergedTransactions() {
-      const p = getLocalLedger('payer').map(x => ({ ...x, _role: 'payer' }));
-      const m = getLocalLedger('merchant').map(x => ({ ...x, _role: 'merchant' }));
+      const myVpa = (currentUser && currentUser.vpa ? currentUser.vpa : '').trim().toLowerCase();
+      const p = getLocalLedger('payer');
+      const m = getLocalLedger('merchant');
       const txMap = new Map();
-      [...p, ...m].forEach(x => txMap.set(txIdentity(x), x));
+
+      // Only include local items that pertain to currentUser
+      for (const tx of [...p, ...m]) {
+        const payer = (tx.payer || '').trim().toLowerCase();
+        const payee = (tx.payee || '').trim().toLowerCase();
+        if (myVpa && (payer === myVpa || payee === myVpa)) {
+          txMap.set(txIdentity(tx), tx);
+        }
+      }
 
       for (const stx of serverTxList) {
         const idKey = txIdentity(stx);
@@ -1569,15 +1739,12 @@
           const item = txMap.get(idKey);
           item.status = stx.status;
         } else {
-          const myVpa = (currentUser ? currentUser.vpa : '').toLowerCase();
-          const isPayer = stx.payer.toLowerCase() === myVpa;
           txMap.set(idKey, {
             ...stx,
             amt: stx.amount,
             n: stx.nonce,
             t: stx.timestamp,
-            pub: stx.pub_key,
-            _role: isPayer ? 'payer' : 'merchant'
+            pub: stx.pub_key
           });
         }
       }
@@ -1592,7 +1759,7 @@
         listEl.innerHTML = `<li><small>No transactions recorded yet</small></li>`;
         return;
       }
-      listEl.innerHTML = combined.map(tx => renderTxRow(tx, tx._role === 'payer')).join('');
+      listEl.innerHTML = combined.map(tx => renderTxRow(tx)).join('');
     }
 
     function setHistFilter(f) {
@@ -1607,16 +1774,22 @@
     function renderFullLedger() {
       let all = getMergedTransactions();
 
-      if (histFilter === 's') all = all.filter(x => x._role === 'payer');
-      if (histFilter === 'r') all = all.filter(x => x._role === 'merchant');
-      if (histFilter === 'settled') all = all.filter(x => x.status === 'settled' || x.syncStatus === 'settled');
+      if (histFilter === 's') {
+        all = all.filter(x => getTxDirection(x).isOutgoing);
+      }
+      if (histFilter === 'r') {
+        all = all.filter(x => getTxDirection(x).isIncoming);
+      }
+      if (histFilter === 'settled') {
+        all = all.filter(x => (x.status || x.syncStatus || '').toLowerCase() === 'settled');
+      }
 
       const listEl = document.getElementById('fullLedgerList');
       if (all.length === 0) {
         listEl.innerHTML = `<li><small>No records matching filter</small></li>`;
         return;
       }
-      listEl.innerHTML = all.map(tx => renderTxRow(tx, tx._role === 'payer')).join('');
+      listEl.innerHTML = all.map(tx => renderTxRow(tx)).join('');
     }
 
     // --- 12. User Profile View ---
@@ -1672,7 +1845,8 @@
             const statusMap = new Map(data.results.map(r => [r.identity, r.status]));
             const updated = getLocalLedger(role).map(tx => {
               const st = statusMap.get(txIdentity(tx));
-              return st ? { ...tx, synced: st === 'received' || st === 'already_received', syncStatus: st } : tx;
+              const effectiveStatus = (st === 'received' && role === 'payer') ? 'awaiting_recipient' : st;
+              return st ? { ...tx, synced: st === 'received' || st === 'already_received', syncStatus: effectiveStatus } : tx;
             });
             saveLocalLedger(role, updated);
             renderHomeActivity();
@@ -1692,11 +1866,11 @@
       const badge = document.getElementById('netPill');
       if (!badge) return;
       if (isOnline) {
-        badge.innerText = '● Online';
+        badge.innerHTML = '● <span class="net-text">Online</span>';
         badge.style.color = 'var(--ok)';
         badge.style.borderColor = 'var(--ok)';
       } else {
-        badge.innerText = '● Offline';
+        badge.innerHTML = '● <span class="net-text">Offline</span>';
         badge.style.color = 'var(--danger)';
         badge.style.borderColor = 'var(--danger)';
       }

@@ -11,7 +11,7 @@ import urllib.request
 import json
 from playwright.sync_api import sync_playwright
 
-BASE_URL = "http://127.0.0.1:5000"
+BASE_URL = os.environ.get("AIRUPI_BASE_URL", "http://127.0.0.1:5000")
 ARTIFACT_DIR = r"C:\Users\B.Rishi\.gemini\antigravity\brain\9f3c47a8-60c9-40f3-bf60-5b1de3b93bf8"
 
 def log(msg):
@@ -186,7 +186,7 @@ def run_tests():
         log("7a: Testing Insufficient Funds error...")
         page.fill("#sendRecipient", "merchant@airupi")
         page.fill("#sendAmount", "999999")
-        page.fill("#sendPin", "1234")
+        page.fill("#sendPin", "receiver123")
         page.click("#btnMintVoucher")
         page.wait_for_timeout(300)
 
@@ -251,13 +251,13 @@ def run_tests():
         log("7h: Testing successful mint after all errors resolved...")
         page.fill("#sendAmount", "75")
         page.fill("#sendRecipient", "merchant@airupi")
-        page.fill("#sendPin", "1234")
+        page.fill("#sendPin", "receiver123")
         page.click("#btnMintVoucher")
         page.wait_for_timeout(800)
 
         assert page.locator("#voucherQrContainer").is_visible(), "Voucher QR container must appear on valid submit"
         res_msg = page.locator("#sendResultMsg").inner_text()
-        assert "Signed offline voucher" in res_msg, f"Expected success message, got: {res_msg}"
+        assert ("Voucher #" in res_msg or "Signed offline voucher" in res_msg), f"Expected success message, got: {res_msg}"
 
         screenshot_path = os.path.join(ARTIFACT_DIR, "step_p3_errors_resolved_minted.png")
         page.screenshot(path=screenshot_path)

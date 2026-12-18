@@ -13,26 +13,38 @@ Tests:
 """
 import base64
 import json
+import os
+import secrets
+import tempfile
 import time
-import urllib.request
-import urllib.error
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-import server
-test_client = server.app.test_client()
+_TMP_DIR = None
+if "AIRUPI_SYNC_DB" not in os.environ:
+    _TMP_DIR = tempfile.TemporaryDirectory()
+    os.environ["AIRUPI_SYNC_DB"] = os.path.join(_TMP_DIR.name, "e2e_pwa_test.db")
+os.environ.setdefault("AIRUPI_SECRET_KEY", secrets.token_hex(32))
 
-def get(path):
-    resp = test_client.get(path)
+import server
+server.init_sync_db()
+
+def get(client, path):
+    resp = client.get(path)
     return resp.status_code, resp.data, dict(resp.headers)
 
-def post(path, data):
-    resp = test_client.post(path, json=data)
+def post(client, path, data):
+    resp = client.post(path, json=data)
     return resp.status_code, resp.get_json()
 
 def run_tests():
     print("=" * 60)
     print("AirUPI Live PWA End-to-End Validation Suite")
     print("=" * 60)
+
+    anon_client = server.app.test_client()
+    payer_client = server.app.test_client()
+    merchant_client = server.app.test_client()
+    admin_client = server.app.test_client()
 
     # 1. PWA Asset checks
     assets = [
@@ -46,28 +58,40 @@ def run_tests():
         ("/static/icons/icon-512.png", 200, "image/png"),
     ]
     for path, exp_code, exp_type in assets:
-        status, content, headers = get(path)
+        status, content, headers = get(anon_client, path)
         assert status == exp_code, f"{path} returned {status}"
         assert len(content) > 0, f"{path} returned empty content"
         if exp_type:
             assert exp_type in headers.get("Content-Type", ""), f"{path} unexpected type: {headers.get('Content-Type')}"
         print(f"✅ PASS: Asset {path} accessible ({len(content)} bytes)")
 
-    # 2. Simulate Payer generating offline voucher
+    # 2. Register bound payer + authenticate merchant and admin sessions
     payer_priv = Ed25519PrivateKey.generate()
     payer_pub = payer_priv.public_key()
     payer_pub_b64 = base64.b64encode(payer_pub.public_bytes_raw()).decode("ascii")
+    payer_username = f"e2e_payer_{int(time.time() * 1000) % 1000000}"
+    payer_vpa = f"{payer_username}@airupi"
+
+    reg_status, reg_res = post(payer_client, "/api/auth/register", {
+        "name": "E2E Payer",
+        "username": payer_username,
+        "password": "e2epassword123",
+        "pub_key": payer_pub_b64,
+    })
+    assert reg_status == 201, f"Payer registration failed: {reg_res}"
+    assert post(merchant_client, "/api/auth/login", {"username": "merchant", "password": "merchant123"})[0] == 200
+    assert post(admin_client, "/api/auth/login", {"username": "admin", "password": "admin123"})[0] == 200
 
     nonce = int(time.time() * 1000) % 1000000000 + 50000
     amt = 250
     t = int(time.time())
-    canonical = f"rishi@airupi|merchant@airupi|{amt}|{nonce}|{t}"
+    canonical = f"{payer_vpa}|merchant@airupi|{amt}|{nonce}|{t}"
     sig_raw = payer_priv.sign(canonical.encode("utf-8"))
     sig_b64 = base64.b64encode(sig_raw).decode("ascii")
 
     voucher = {
         "v": "1",
-        "payer": "rishi@airupi",
+        "payer": payer_vpa,
         "payee": "merchant@airupi",
         "amt": amt,
         "n": nonce,
@@ -90,7 +114,6 @@ def run_tests():
     voucher_id = f"{voucher['pub']}:{voucher['n']}"
     assert voucher_id not in seen_ids
     seen_ids.add(voucher_id)
-    # Attempting to scan again:
     assert voucher_id in seen_ids, "Should be flagged as double-spend!"
     print("✅ PASS: Merchant replay protection caught repeated scan")
 
@@ -99,13 +122,14 @@ def run_tests():
         "deviceId": "DEV-TEST-PAYER",
         "records": [voucher]
     }
-    status, res = post("/api/sync/payer", sync_payer_payload)
+    status, res = post(payer_client, "/api/sync/payer", sync_payer_payload)
     assert status == 200
     assert res["results"][0]["status"] == "received", f"Unexpected status: {res}"
     print("✅ PASS: Payer sync returned 'received'")
 
     # Check reconciliation before merchant sync: should be 'missing_merchant'
-    status, recon, _ = get("/api/reconciliation")
+    status, recon, _ = get(admin_client, "/api/reconciliation")
+    assert status == 200
     recon_data = json.loads(recon.decode("utf-8"))
     matching = [r for r in recon_data["results"] if r["identity"] == voucher_id]
     assert len(matching) == 1
@@ -117,13 +141,14 @@ def run_tests():
         "deviceId": "DEV-TEST-MERCHANT",
         "records": [voucher]
     }
-    status, res = post("/api/sync/merchant", sync_merchant_payload)
+    status, res = post(merchant_client, "/api/sync/merchant", sync_merchant_payload)
     assert status == 200
     assert res["results"][0]["status"] == "received", f"Unexpected status: {res}"
     print("✅ PASS: Merchant sync returned 'received'")
 
     # Check reconciliation after both synced: should be 'reconciled'
-    status, recon, _ = get("/api/reconciliation")
+    status, recon, _ = get(admin_client, "/api/reconciliation")
+    assert status == 200
     recon_data = json.loads(recon.decode("utf-8"))
     matching = [r for r in recon_data["results"] if r["identity"] == voucher_id]
     assert len(matching) == 1
@@ -131,23 +156,23 @@ def run_tests():
     print("✅ PASS: Reconciliation after both syncs shows 'reconciled'!")
 
     # 7. Idempotent Retry
-    status, res = post("/api/sync/payer", sync_payer_payload)
+    status, res = post(payer_client, "/api/sync/payer", sync_payer_payload)
     assert status == 200
     assert res["results"][0]["status"] == "already_received", f"Expected already_received, got {res}"
     print("✅ PASS: Idempotent re-sync returned 'already_received'")
 
     # 8. Tampered Voucher Detection
     tampered_voucher = dict(voucher, amt=99999)
-    status, res = post("/api/sync/payer", {"deviceId": "DEV-TEST-PAYER", "records": [tampered_voucher]})
+    status, res = post(payer_client, "/api/sync/payer", {"deviceId": "DEV-TEST-PAYER", "records": [tampered_voucher]})
     assert status == 200
     assert res["results"][0]["status"] == "rejected"
     print("✅ PASS: Tampered voucher correctly 'rejected' by backend verification")
 
     # 9. Conflicting Voucher Detection (same pub + nonce, different signed payload)
-    conflict_canonical = f"rishi@airupi|merchant@airupi|500|{nonce}|{t}"
+    conflict_canonical = f"{payer_vpa}|merchant@airupi|500|{nonce}|{t}"
     conflict_sig = base64.b64encode(payer_priv.sign(conflict_canonical.encode("utf-8"))).decode("ascii")
     conflict_voucher = dict(voucher, amt=500, sig=conflict_sig)
-    status, res = post("/api/sync/merchant", {"deviceId": "DEV-MERCHANT-2", "records": [conflict_voucher]})
+    status, res = post(merchant_client, "/api/sync/merchant", {"deviceId": "DEV-MERCHANT-2", "records": [conflict_voucher]})
     assert status == 200
     assert res["results"][0]["status"] == "conflict"
     print("✅ PASS: Conflicting double-spend voucher flagged as 'conflict' by backend")
@@ -157,4 +182,8 @@ def run_tests():
     print("=" * 60)
 
 if __name__ == "__main__":
-    run_tests()
+    try:
+        run_tests()
+    finally:
+        if _TMP_DIR is not None:
+            _TMP_DIR.cleanup()

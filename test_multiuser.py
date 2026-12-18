@@ -10,6 +10,7 @@ Comprehensive test suite for AirUPI Multi-User system:
 """
 import base64
 import os
+import secrets
 import tempfile
 import unittest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -19,6 +20,7 @@ class MultiUserTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         os.environ["AIRUPI_SYNC_DB"] = os.path.join(cls.tmp.name, "multiuser_test.db")
+        os.environ.setdefault("AIRUPI_SECRET_KEY", secrets.token_hex(32))
         import server
         cls.server = server
         cls.server.init_sync_db()
@@ -37,6 +39,10 @@ class MultiUserTests(unittest.TestCase):
     def setUp(self):
         self.client = self.app.test_client()
         conn = self.server.get_db()
+        conn.execute("DELETE FROM pending_payment_locks")
+        conn.execute("DELETE FROM settlements")
+        conn.execute("DELETE FROM payer_transactions")
+        conn.execute("DELETE FROM merchant_transactions")
         conn.execute("UPDATE users SET balance = 15000 WHERE username = 'sender'")
         conn.execute("UPDATE users SET balance = 5000 WHERE username = 'receiver'")
         conn.execute("UPDATE users SET balance = 50000 WHERE username = 'merchant'")
@@ -109,12 +115,19 @@ class MultiUserTests(unittest.TestCase):
         self.assertEqual(res_audit.status_code, 200)
         self.assertGreater(len(res_audit.get_json()["audit_logs"]), 0)
 
+    def login_client(self, username, password):
+        c = self.app.test_client()
+        res = c.post("/api/auth/login", json={"username": username, "password": password})
+        self.assertEqual(res.status_code, 200)
+        return c
+
     def test_key_binding_verification(self):
         # The 'sender' user has a bound public key.
         # If an attacker uses a different key for sender@airupi, it must be rejected!
         sender_seed = self.server.get_user_seed("sender")
         sender_priv = Ed25519PrivateKey.from_private_bytes(sender_seed)
         sender_pub_b64 = self.server.get_user_pubkey_b64("sender")
+        sender_client = self.login_client("sender", "sender123")
 
         # Valid voucher signed with sender's bound key
         amt, nonce, t = 100, 9001, 1700000000
@@ -125,7 +138,7 @@ class MultiUserTests(unittest.TestCase):
             "v": "1", "payer": "sender@airupi", "payee": "merchant@airupi",
             "amt": amt, "n": nonce, "t": t, "pub": sender_pub_b64, "sig": sig
         }
-        res = self.client.post("/api/sync/payer", json={"deviceId": "DEV-SENDER", "records": [valid_rec]})
+        res = sender_client.post("/api/sync/payer", json={"deviceId": "DEV-SENDER", "records": [valid_rec]})
         self.assertEqual(res.get_json()["results"][0]["status"], "received")
 
         # Attacker with their own key tries to claim payer is sender@airupi
@@ -138,7 +151,7 @@ class MultiUserTests(unittest.TestCase):
             "v": "1", "payer": "sender@airupi", "payee": "merchant@airupi",
             "amt": amt, "n": 9002, "t": t, "pub": evil_pub_b64, "sig": evil_sig
         }
-        res = self.client.post("/api/sync/payer", json={"deviceId": "DEV-EVIL", "records": [evil_rec]})
+        res = sender_client.post("/api/sync/payer", json={"deviceId": "DEV-EVIL", "records": [evil_rec]})
         self.assertEqual(res.get_json()["results"][0]["status"], "rejected")
 
     def test_user_transaction_isolation(self):
@@ -155,6 +168,11 @@ class MultiUserTests(unittest.TestCase):
         sender_priv = Ed25519PrivateKey.from_private_bytes(sender_seed)
         sender_pub_b64 = self.server.get_user_pubkey_b64("sender")
 
+        sender_client = self.login_client("sender", "sender123")
+        receiver_client = self.login_client("receiver", "receiver123")
+        merchant_client = self.login_client("merchant", "merchant123")
+        admin_client = self.login_client("admin", "admin123")
+
         # 1. Payer to Receiver workflow
         t1 = 1700000100
         canonical_recv = f"sender@airupi|receiver@airupi|350|9101|{t1}".encode("utf-8")
@@ -163,13 +181,13 @@ class MultiUserTests(unittest.TestCase):
             "v": "1", "payer": "sender@airupi", "payee": "receiver@airupi",
             "amt": 350, "n": 9101, "t": t1, "pub": sender_pub_b64, "sig": sig_recv
         }
-        res1 = self.client.post("/api/sync/payer", json={"deviceId": "DEV-SENDER", "records": [voucher_recv]})
+        res1 = sender_client.post("/api/sync/payer", json={"deviceId": "DEV-SENDER", "records": [voucher_recv]})
         self.assertEqual(res1.get_json()["results"][0]["status"], "received")
 
-        res2 = self.client.post("/api/sync/merchant", json={"deviceId": "DEV-RECEIVER", "records": [voucher_recv]})
+        res2 = receiver_client.post("/api/sync/merchant", json={"deviceId": "DEV-RECEIVER", "records": [voucher_recv]})
         self.assertEqual(res2.get_json()["results"][0]["status"], "received")
 
-        recon_res = self.client.get("/api/reconciliation").get_json()["results"]
+        recon_res = admin_client.get("/api/reconciliation").get_json()["results"]
         self.assertIn({"identity": f"{sender_pub_b64}:9101", "status": "reconciled"}, recon_res)
 
         # 2. Payer to Merchant workflow
@@ -180,13 +198,13 @@ class MultiUserTests(unittest.TestCase):
             "v": "1", "payer": "sender@airupi", "payee": "merchant@airupi",
             "amt": 850, "n": 9102, "t": t2, "pub": sender_pub_b64, "sig": sig_merch
         }
-        res3 = self.client.post("/api/sync/payer", json={"deviceId": "DEV-SENDER", "records": [voucher_merch]})
+        res3 = sender_client.post("/api/sync/payer", json={"deviceId": "DEV-SENDER", "records": [voucher_merch]})
         self.assertEqual(res3.get_json()["results"][0]["status"], "received")
 
-        res4 = self.client.post("/api/sync/merchant", json={"deviceId": "DEV-MERCHANT", "records": [voucher_merch]})
+        res4 = merchant_client.post("/api/sync/merchant", json={"deviceId": "DEV-MERCHANT", "records": [voucher_merch]})
         self.assertEqual(res4.get_json()["results"][0]["status"], "received")
 
-        recon_res2 = self.client.get("/api/reconciliation").get_json()["results"]
+        recon_res2 = admin_client.get("/api/reconciliation").get_json()["results"]
         self.assertIn({"identity": f"{sender_pub_b64}:9102", "status": "reconciled"}, recon_res2)
 
         # 3. Verify Atomic Settlement debited Sender and credited Receiver & Merchant!
@@ -247,10 +265,12 @@ class MultiUserTests(unittest.TestCase):
         # Create a test sender and receiver with custom keys
         priv1 = Ed25519PrivateKey.generate()
         pub1_b64 = base64.b64encode(priv1.public_key().public_bytes_raw()).decode()
-        reg1 = self.client.post("/api/auth/register", json={"name": "User One", "username": "user1", "password": "userone123", "pub_key": pub1_b64})
+        u1_client = self.app.test_client()
+        reg1 = u1_client.post("/api/auth/register", json={"name": "User One", "username": "user1", "password": "userone123", "pub_key": pub1_b64})
         self.assertEqual(reg1.status_code, 201)
 
-        reg2 = self.client.post("/api/auth/register", json={"name": "User Two", "username": "user2", "password": "usertwo123"})
+        u2_client = self.app.test_client()
+        reg2 = u2_client.post("/api/auth/register", json={"name": "User Two", "username": "user2", "password": "usertwo123"})
         self.assertEqual(reg2.status_code, 201)
 
         # User1 (balance 10000) sends 2000 to User2
@@ -259,9 +279,9 @@ class MultiUserTests(unittest.TestCase):
         sig = base64.b64encode(priv1.sign(canon)).decode()
         rec = {"v": "1", "payer": "user1@airupi", "payee": "user2@airupi", "amt": amt, "n": nonce, "t": t, "pub": pub1_b64, "sig": sig}
 
-        # Sync payer and merchant
-        self.client.post("/api/sync/payer", json={"deviceId": "DEV-U1", "records": [rec]})
-        self.client.post("/api/sync/merchant", json={"deviceId": "DEV-U2", "records": [rec]})
+        # Sync payer and merchant using authenticated participant clients
+        u1_client.post("/api/sync/payer", json={"deviceId": "DEV-U1", "records": [rec]})
+        u2_client.post("/api/sync/merchant", json={"deviceId": "DEV-U2", "records": [rec]})
 
         # Check balances: User1 = 8000, User2 = 12000
         db = self.server.get_db()
@@ -271,8 +291,8 @@ class MultiUserTests(unittest.TestCase):
         self.assertEqual(u2["balance"], 12000)
 
         # Idempotency: re-syncing the same records must NOT debit/credit again!
-        self.client.post("/api/sync/payer", json={"deviceId": "DEV-U1", "records": [rec]})
-        self.client.post("/api/sync/merchant", json={"deviceId": "DEV-U2", "records": [rec]})
+        u1_client.post("/api/sync/payer", json={"deviceId": "DEV-U1", "records": [rec]})
+        u2_client.post("/api/sync/merchant", json={"deviceId": "DEV-U2", "records": [rec]})
         self.server.process_settlements()
         u1_again = db.execute("SELECT balance FROM users WHERE username = 'user1'").fetchone()
         u2_again = db.execute("SELECT balance FROM users WHERE username = 'user2'").fetchone()
@@ -286,8 +306,8 @@ class MultiUserTests(unittest.TestCase):
         sig_huge = base64.b64encode(priv1.sign(canon_huge)).decode()
         rec_huge = {"v": "1", "payer": "user1@airupi", "payee": "user2@airupi", "amt": amt_huge, "n": nonce_huge, "t": t, "pub": pub1_b64, "sig": sig_huge}
 
-        self.client.post("/api/sync/payer", json={"deviceId": "DEV-U1", "records": [rec_huge]})
-        self.client.post("/api/sync/merchant", json={"deviceId": "DEV-U2", "records": [rec_huge]})
+        u1_client.post("/api/sync/payer", json={"deviceId": "DEV-U1", "records": [rec_huge]})
+        u2_client.post("/api/sync/merchant", json={"deviceId": "DEV-U2", "records": [rec_huge]})
 
         # Balances should NOT have changed!
         u1_final = db.execute("SELECT balance FROM users WHERE username = 'user1'").fetchone()

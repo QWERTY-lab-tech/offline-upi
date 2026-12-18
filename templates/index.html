@@ -533,7 +533,7 @@
   <header>
     <div class="brand">Air<span>UPI</span> <small>ZERO-RF</small></div>
     <button class="pill" id="netPill">● <span class="net-text">Online</span></button>
-    <button class="user-pill-btn" id="userPill" onclick="toggleAccountModal(true)">👤 <span id="topUserName">Sign In</span></button>
+    <button class="user-pill-btn" id="userPill">👤 <span id="topUserName">Sign In</span></button>
     <button class="pill" id="themePill" aria-label="Toggle Theme">◐</button>
   </header>
 
@@ -552,8 +552,8 @@
         <h3 style="margin-bottom: 6px; font-size: 16px;">Welcome to Air-UPI</h3>
         <p style="color: var(--mu); font-size: 12.5px; margin-bottom: 14px; line-height: 1.4;">Zero-RF simulated offline UPI payments with cryptographic Ed25519 signatures. Sign in or create an account to begin transacting.</p>
         <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
-          <button type="button" class="btn btn-sm" onclick="toggleAccountModal(true); switchAuthTab('login');" style="padding: 8px 18px;">Sign In</button>
-          <button type="button" class="btn-sub btn-sm" onclick="toggleAccountModal(true); switchAuthTab('register');" style="padding: 8px 18px;">Create Account</button>
+          <button type="button" class="btn btn-sm" id="landingSignInBtn" style="padding: 8px 18px;">Sign In</button>
+          <button type="button" class="btn-sub btn-sm" id="landingRegisterBtn" style="padding: 8px 18px;">Create Account</button>
         </div>
       </div>
 
@@ -563,7 +563,7 @@
             <small id="walletRoleLabel" style="word-break: break-word;">SIMULATED WALLET · ZERO-RF OPTICAL</small>
             <h1 class="bal mono" id="heroBalance" style="word-break: break-all;">₹0</h1>
           </div>
-          <button class="btn-hero" onclick="toggleBalanceVisibility()" style="flex-shrink: 0;">Hide / Show</button>
+          <button class="btn-hero" id="btnToggleBalance" type="button" style="flex-shrink: 0;">Hide / Show</button>
         </div>
         <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;">
           <span class="badge mono" id="heroVpa" style="word-break: break-all; max-width: 100%;">Not signed in</span>
@@ -589,17 +589,17 @@
 
       <!-- Quick Action Shortcuts -->
       <div class="qa">
-        <button onclick="navGo('send')"><i>➤</i>Send</button>
-        <button onclick="navGo('receive')"><i>📥</i>Receive</button>
-        <button onclick="navGo('scan')"><i>📷</i>Scan QR</button>
-        <button onclick="navGo('hist')"><i>≡</i>History</button>
+        <button type="button" data-go="send"><i>➤</i>Send</button>
+        <button type="button" data-go="receive"><i>📥</i>Receive</button>
+        <button type="button" data-go="scan"><i>📷</i>Scan QR</button>
+        <button type="button" data-go="hist"><i>≡</i>History</button>
       </div>
 
       <!-- Recent Activity -->
       <div class="cd">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
           <h2>Recent Activity</h2>
-          <button onclick="navGo('hist')" style="color: var(--ac); font-size: 13px; font-weight: 700;">View All →</button>
+          <button type="button" id="btnViewAllHist" style="color: var(--ac); font-size: 13px; font-weight: 700;">View All →</button>
         </div>
         <ul id="homeTxList">
           <li><small>No transactions recorded yet</small></li>
@@ -612,22 +612,27 @@
     <!-- ================================================================= -->
     <section class="v hidden" id="v-send">
       <h2>Send Money</h2>
-      
+
+      <div id="sendPendingLockBanner" class="cd hidden" style="border: 1px solid var(--warn); background: rgba(245, 158, 11, 0.12); margin-bottom: 12px;">
+        <div style="font-weight: 800; color: var(--warn); font-size: 13px; margin-bottom: 4px;">🔒 SINGLE-PENDING-PAYMENT LOCK ACTIVE</div>
+        <p id="sendPendingLockDetails" class="mono" style="font-size: 11.5px; color: var(--tx); line-height: 1.45;"></p>
+      </div>
+
       <div class="cd">
-        <form id="sendForm" novalidate onsubmit="handleMintPayment(event)">
+        <form id="sendForm" novalidate>
           <!-- Dynamic Recipient Pills -->
           <div style="margin-bottom: 12px;">
             <small style="display: block; margin-bottom: 6px; color: var(--mu);">Registered Recipients:</small>
             <div id="recipientPillContainer" style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch;">
-              <button type="button" class="pill btn-sm" onclick="setSendRecipient('merchant@airupi')">🏪 Merchant</button>
-              <button type="button" class="pill btn-sm" onclick="setSendRecipient('receiver@airupi')">📥 Receiver</button>
-              <button type="button" class="pill btn-sm" onclick="setSendRecipient('rishi@airupi')">👤 Rishi</button>
+              <button type="button" class="pill btn-sm" data-vpa="merchant@airupi">🏪 Merchant</button>
+              <button type="button" class="pill btn-sm" data-vpa="receiver@airupi">📥 Receiver</button>
+              <button type="button" class="pill btn-sm" data-vpa="rishi@airupi">👤 Rishi</button>
             </div>
           </div>
 
           <label>
             <span id="recipientLabel">Payee VPA</span>
-            <input id="sendRecipient" placeholder="merchant@airupi" value="merchant@airupi" class="mono" oninput="onSendInputChanged('payee')" onchange="onSendInputChanged('payee')">
+            <input id="sendRecipient" placeholder="merchant@airupi" value="merchant@airupi" class="mono">
           </label>
 
           <label style="margin-top: 10px;">
@@ -635,13 +640,13 @@
               <span>Amount (INR whole rupees)</span>
               <span id="sendAvailableNotice" class="mono" style="color: var(--ok); font-size: 11px;">Available: ₹0</span>
             </div>
-            <input id="sendAmount" type="number" min="1" max="1000000" value="150" class="mono" style="font-size: 24px; font-weight: 800; font-family: var(--fd);" oninput="onSendInputChanged('amount')" onchange="onSendInputChanged('amount')">
+            <input id="sendAmount" type="number" min="1" max="1000000" value="150" class="mono" style="font-size: 24px; font-weight: 800; font-family: var(--fd);">
           </label>
 
           <div style="display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap;">
-            <button type="button" class="pill btn-sm" onclick="adjustAmount(100)">+₹100</button>
-            <button type="button" class="pill btn-sm" onclick="adjustAmount(500)">+₹500</button>
-            <button type="button" class="pill btn-sm" onclick="adjustAmount(1000)">+₹1,000</button>
+            <button type="button" class="pill btn-sm" data-amt-delta="100">+₹100</button>
+            <button type="button" class="pill btn-sm" data-amt-delta="500">+₹500</button>
+            <button type="button" class="pill btn-sm" data-amt-delta="1000">+₹1,000</button>
           </div>
 
           <label style="margin-top: 10px;">
@@ -650,8 +655,8 @@
           </label>
 
           <label style="margin-top: 10px;">
-            Demo UPI PIN (Default: 1234)
-            <input id="sendPin" type="password" inputmode="numeric" maxlength="6" value="1234" class="mono" oninput="onSendInputChanged('pin')" onchange="onSendInputChanged('pin')">
+            Signing Password (Account Password)
+            <input id="sendPin" type="password" placeholder="Enter your account password" class="mono">
           </label>
 
           <button class="btn" type="submit" id="btnMintVoucher" style="margin-top: 14px; width: 100%; white-space: normal; text-align: center; line-height: 1.3;">GENERATE SIGNED PAYMENT QR</button>
@@ -683,7 +688,7 @@
         <b style="display: block; margin-top: 12px; font-size: 16px;" id="staticQrVpa">sender@airupi</b>
         <small class="mono" id="staticQrPubPreview" style="color: var(--mu); display: block; margin-bottom: 14px;"></small>
         
-        <button class="btn" onclick="navGo('scan')" style="width: 100%;">📷 Open Camera Scanner to Accept Voucher</button>
+        <button class="btn" id="btnReceiveOpenScan" type="button" style="width: 100%;">📷 Open Camera Scanner to Accept Voucher</button>
       </div>
 
       <!-- Incoming Payments Summary -->
@@ -714,13 +719,13 @@
           <small id="camStatus" style="font-weight: 700; color: var(--mu);">STANDBY</small>
         </div>
 
-        <button class="btn" id="btnToggleCam" onclick="toggleScanner()" style="width: 100%;">START CAMERA SCANNER</button>
+        <button class="btn" id="btnToggleCam" type="button" style="width: 100%;">START CAMERA SCANNER</button>
 
         <!-- Isolated Testing Tool (Kept for automated Playwright verification) -->
         <details style="margin-top: 14px; text-align: left; background: rgba(0,0,0,0.06); border: 1px dashed var(--ln); border-radius: 12px; padding: 10px 14px;">
           <summary style="font-size: 11px; font-weight: 700; color: var(--mu); cursor: pointer;">🛠️ Automated Test / Simulation Tool</summary>
           <p style="font-size: 11px; color: var(--mu); margin: 6px 0 10px;">For automated test runners without physical cameras:</p>
-          <button class="btn-sub" id="btnSimulateScan" onclick="simulateScanLatestVoucher()" style="width: 100%;">⚡ Quick Test Scan (Latest Minted)</button>
+          <button class="btn-sub" id="btnSimulateScan" type="button" style="width: 100%;">⚡ Quick Test Scan (Latest Minted)</button>
         </details>
       </div>
     </section>
@@ -731,14 +736,14 @@
     <section class="v hidden" id="v-hist">
       <div style="display: flex; justify-content: space-between; align-items: center;">
         <h2>Transaction Ledger</h2>
-        <button onclick="clearCurrentRoleLedger()" class="pill btn-sm" style="color: var(--danger);">Reset Local View</button>
+        <button id="btnResetLocalView" type="button" class="pill btn-sm" style="color: var(--danger);">Reset Local View</button>
       </div>
 
       <div class="seg">
-        <button class="on" id="hfAll" onclick="setHistFilter('a')">All</button>
-        <button id="hfSent" onclick="setHistFilter('s')">Sent (Outgoing)</button>
-        <button id="hfRecv" onclick="setHistFilter('r')">Received (Incoming)</button>
-        <button id="hfSettled" onclick="setHistFilter('settled')">Settled</button>
+        <button class="on" id="hfAll" type="button">All</button>
+        <button id="hfSent" type="button">Sent (Outgoing)</button>
+        <button id="hfRecv" type="button">Received (Incoming)</button>
+        <button id="hfSettled" type="button">Settled</button>
       </div>
 
       <div class="cd">
@@ -770,12 +775,12 @@
         </div>
 
         <div id="adminAccessBtnWrap" class="hidden" style="margin-bottom: 12px;">
-          <button class="btn-sub" onclick="navGo('admin')" style="width: 100%; color: var(--ac); font-weight: 700;">🛡️ Access NPCI Switch Admin Console</button>
+          <button class="btn-sub" id="btnOpenAdminFromProfile" type="button" style="width: 100%; color: var(--ac); font-weight: 700;">🛡️ Access NPCI Switch Admin Console</button>
         </div>
 
         <div style="display: flex; gap: 8px;">
-          <button class="btn-sub" id="profileSignInBtn" onclick="toggleAccountModal(true)" style="flex: 1;">Sign In / Register</button>
-          <button class="btn hidden" id="profileSignOutBtn" onclick="handleSignOut()" style="flex: 1; background: var(--danger);">Sign Out</button>
+          <button class="btn-sub" id="profileSignInBtn" type="button" style="flex: 1;">Sign In / Register</button>
+          <button class="btn hidden" id="profileSignOutBtn" type="button" style="flex: 1; background: var(--danger);">Sign Out</button>
         </div>
       </div>
     </section>
@@ -786,7 +791,7 @@
     <section class="v hidden" id="v-admin">
       <div style="display: flex; justify-content: space-between; align-items: center;">
         <h2>Admin Management Switch</h2>
-        <button onclick="refreshAdminData()" class="pill btn-sm">↻ Refresh</button>
+        <button id="btnAdminRefresh" type="button" class="pill btn-sm">↻ Refresh</button>
       </div>
 
       <!-- Overview Stats -->
@@ -854,34 +859,34 @@
   <!-- FLOATING BOTTOM NAVIGATION -->
   <!-- ================================================================= -->
   <nav id="bottomNav">
-    <button class="on" data-v="home" onclick="navGo('home')"><i>⌂</i>Home</button>
-    <button class="fab" data-v="send" onclick="navGo('send')"><i>➤</i></button>
-    <button data-v="receive" onclick="navGo('receive')"><i>📥</i>Receive</button>
-    <button data-v="scan" onclick="navGo('scan')"><i>📷</i>Scan QR</button>
-    <button data-v="hist" onclick="navGo('hist')"><i>≡</i>History</button>
-    <button data-v="profile" onclick="navGo('profile')"><i>👤</i>Profile</button>
-    <button data-v="admin" id="navAdminBtn" class="hidden" onclick="navGo('admin')"><i>🛡️</i>Admin</button>
+    <button class="on" type="button" data-v="home"><i>⌂</i>Home</button>
+    <button class="fab" type="button" data-v="send"><i>➤</i></button>
+    <button type="button" data-v="receive"><i>📥</i>Receive</button>
+    <button type="button" data-v="scan"><i>📷</i>Scan QR</button>
+    <button type="button" data-v="hist"><i>≡</i>History</button>
+    <button type="button" data-v="profile"><i>👤</i>Profile</button>
+    <button type="button" data-v="admin" id="navAdminBtn" class="hidden"><i>🛡️</i>Admin</button>
   </nav>
 
   <!-- ================================================================= -->
   <!-- MODAL: AUTHENTICATION (SIGN IN & REGISTER) -->
   <!-- ================================================================= -->
-  <div id="accountModal" class="modal-overlay hidden" onclick="if(event.target===this) toggleAccountModal(false)">
+  <div id="accountModal" class="modal-overlay hidden">
     <div class="modal-card">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
         <h2 id="authModalTitle">Account Authentication</h2>
-        <button onclick="toggleAccountModal(false)" style="font-size: 18px; color: var(--mu);" id="closeAuthModalBtn">✕</button>
+        <button type="button" style="font-size: 18px; color: var(--mu);" id="closeAuthModalBtn">✕</button>
       </div>
 
       <!-- Segment tabs: Sign In / Create Account -->
       <div class="seg" id="authTabSeg" style="margin-bottom: 14px;">
-        <button class="on" id="authTabBtnLogin" onclick="switchAuthTab('login')">Sign In</button>
-        <button id="authTabBtnRegister" onclick="switchAuthTab('register')">Create Account</button>
+        <button class="on" type="button" id="authTabBtnLogin">Sign In</button>
+        <button type="button" id="authTabBtnRegister">Create Account</button>
       </div>
 
       <!-- Form 1: Sign In -->
       <div id="authFormLogin">
-        <form onsubmit="handleCustomLogin(event)">
+        <form id="loginFormElement">
           <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Username or VPA</label>
           <input id="loginUsername" placeholder="e.g. sender or sender@airupi" required class="mono" style="margin-bottom: 10px;">
           
@@ -895,12 +900,12 @@
 
       <!-- Form 2: Register -->
       <div id="authFormRegister" class="hidden">
-        <form onsubmit="handleSignUp(event)">
+        <form id="registerFormElement">
           <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Full Name</label>
           <input id="regName" placeholder="e.g. Maya Iyer" required style="margin-bottom: 10px;">
 
           <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Username</label>
-          <input id="regUsername" placeholder="e.g. maya" required class="mono" style="margin-bottom: 10px;" oninput="updateRegVpaPreview(this.value)">
+          <input id="regUsername" placeholder="e.g. maya" required class="mono" style="margin-bottom: 10px;">
           <small class="mono" style="color: var(--mu); display: block; margin-top: -6px; margin-bottom: 10px;" id="regVpaPreview">VPA: maya@airupi</small>
 
           <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Password (min 6 characters)</label>
@@ -916,7 +921,7 @@
   <!-- ================================================================= -->
   <!-- MODAL: VERIFIED SUCCESS MODAL -->
   <!-- ================================================================= -->
-  <div id="successModal" class="modal-overlay hidden" onclick="if(event.target===this) dismissSuccessAndResume()">
+  <div id="successModal" class="modal-overlay hidden">
     <div class="modal-card" style="text-align: center;">
       <div style="font-size: 42px; color: var(--ok); margin-bottom: 6px;">✓</div>
       <h2 style="color: var(--ok); font-size: 20px; margin-bottom: 4px;">PAYMENT VERIFIED OFFLINE</h2>
@@ -930,1346 +935,13 @@
         <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Verification:</span><span style="color: var(--ok); font-weight: 700;">ED25519 MATCH ✓</span></div>
       </div>
 
-      <button id="modalNextBtn" class="btn" style="width: 100%;" onclick="dismissSuccessAndResume()">SCAN NEXT</button>
+      <button id="modalNextBtn" type="button" class="btn" style="width: 100%;">SCAN NEXT</button>
     </div>
   </div>
 
   <!-- ================================================================= -->
   <!-- APPLICATION ENGINE JAVASCRIPT -->
   <!-- ================================================================= -->
-  <script>
-    // --- 1. Sound Synthesizer ---
-    function playSuccessChime() {
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-        osc.frequency.setValueAtTime(880.00, ctx.currentTime + 0.1);
-        gain.gain.setValueAtTime(0.2, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.35);
-      } catch (e) {}
-    }
-
-    // --- 2. Seeded Account Fallbacks (Backward Compatibility) ---
-    const DEMO_SEEDS_B64 = {
-      sender: "iUrVGtXgUcPQrKnnNfhK09NF2rrs+PxdjrAupEuzYw0=",
-      receiver: "yFhCDNhrPJNy49ltPPGhn3m3AtJEqY8neSeVmPMk0ro=",
-      merchant: "T6aemGWFnp7Q3lMCsBXmmqJS3PGVUgpU7jaTgvM88i8=",
-      admin: "ChCnBwHawuK8kVvRyfjmeisQI/LdvB3zQofAJyT7a5s=",
-      rishi: "8yYtjru05d4irQXG/ODQz6+6dPJeoKSGztrvmg0L4Nc="
-    };
-
-    function b64ToUint8(b64) {
-      const bin = atob(b64);
-      const arr = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-      return arr;
-    }
-
-    function uint8ToB64(arr) {
-      let bin = '';
-      for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
-      return btoa(bin);
-    }
-
-    // --- 3. Current User State & Cryptographic Key Management ---
-    let currentUser = JSON.parse(localStorage.getItem('airupi_auth_user') || 'null');
-    let userKeyPair = null;
-
-    function initUserKeys() {
-      if (!currentUser) {
-        userKeyPair = null;
-        return;
-      }
-      const uname = (currentUser.username || 'user').toLowerCase();
-      const storedSeed = localStorage.getItem('airupi_privkey_' + uname);
-      if (storedSeed) {
-        userKeyPair = nacl.sign.keyPair.fromSeed(b64ToUint8(storedSeed));
-      } else if (DEMO_SEEDS_B64[uname]) {
-        const seedBytes = b64ToUint8(DEMO_SEEDS_B64[uname]);
-        userKeyPair = nacl.sign.keyPair.fromSeed(seedBytes);
-        localStorage.setItem('airupi_privkey_' + uname, DEMO_SEEDS_B64[uname]);
-      } else {
-        // True random cryptographic Ed25519 key generation
-        userKeyPair = nacl.sign.keyPair();
-        localStorage.setItem('airupi_privkey_' + uname, uint8ToB64(userKeyPair.secretKey.slice(0, 32)));
-      }
-      currentUser.pub_key = uint8ToB64(userKeyPair.publicKey);
-    }
-    if (currentUser) {
-      initUserKeys();
-    }
-
-    // Device identification
-    function getOrCreateDeviceId() {
-      let devId = localStorage.getItem('airupi_device_id');
-      if (!devId) {
-        devId = "DEV-" + Math.random().toString(36).substring(2, 8).toUpperCase();
-        localStorage.setItem('airupi_device_id', devId);
-      }
-      return devId;
-    }
-    const CURRENT_DEVICE_ID = getOrCreateDeviceId();
-
-    // Replay protection: persistent seen nonces map (pub:nonce)
-    const txIdentity = tx => `${tx.pub || tx.pub_key}:${tx.n !== undefined ? tx.n : tx.nonce}`;
-    let knownNonces = new Set(JSON.parse(localStorage.getItem('airupi_seen_full_ids') || '[]'));
-
-    function persistNonces() {
-      localStorage.setItem('airupi_seen_full_ids', JSON.stringify([...knownNonces]));
-    }
-
-    // Nonce counter
-    let currentNonce = parseInt(localStorage.getItem('airupi_nonce_' + (currentUser ? currentUser.username : '0')) || '0');
-
-    // UI State
-    let balanceVisible = true;
-    let histFilter = 'a';
-    let currentActiveView = 'home';
-    let latestMintedVoucher = null;
-    let serverTxList = [];
-
-    // --- 4. Navigation & View Routing ---
-    function navGo(view) {
-      if (view === 'qr') view = 'scan'; // Backward compatibility
-
-      // Admin access protection
-      if (view === 'admin' && (!currentUser || currentUser.role !== 'admin')) {
-        const banner = document.getElementById('verdictBanner');
-        banner.classList.remove('hidden');
-        banner.style.background = "var(--danger-bg)";
-        banner.style.color = "var(--danger)";
-        banner.innerText = "🔒 Access Denied: Administrator role required.";
-        setTimeout(() => banner.classList.add('hidden'), 3000);
-        view = 'home';
-      }
-
-      currentActiveView = view;
-      document.querySelectorAll('.v').forEach(s => s.classList.add('hidden'));
-      const target = document.getElementById('v-' + view);
-      if (target) target.classList.remove('hidden');
-
-      document.querySelectorAll('#bottomNav button').forEach(b => {
-        b.classList.toggle('on', b.dataset.v === view || (b.dataset.v === 'scan' && view === 'scan'));
-      });
-
-      // Update admin button visibility
-      const navAdmin = document.getElementById('navAdminBtn');
-      if (navAdmin) navAdmin.classList.toggle('hidden', !currentUser || currentUser.role !== 'admin');
-
-      if (view === 'hist') renderFullLedger();
-      if (view === 'admin') refreshAdminData();
-      if (view === 'home') { renderHomeActivity(); refreshUserBalances(); }
-      if (view === 'receive') updateReceiveQrDisplay();
-      if (view === 'profile') updateProfileView();
-      if (view === 'send') updateSendView();
-
-      window.scrollTo(0, 0);
-    }
-
-    // --- 5. User Profile & Balance Display ---
-    function renderSignedOutUI() {
-      // 1. Top header
-      const topNameEl = document.getElementById('topUserName');
-      if (topNameEl) topNameEl.innerText = 'Sign In';
-
-      // 2. Home landing card
-      const landingCard = document.getElementById('signedOutLandingCard');
-      if (landingCard) landingCard.classList.remove('hidden');
-
-      // 3. Hero & Balances
-      const heroBal = document.getElementById('heroBalance');
-      if (heroBal) heroBal.innerText = '₹0';
-      const heroVpa = document.getElementById('heroVpa');
-      if (heroVpa) heroVpa.innerText = 'Not signed in';
-      const roleLabel = document.getElementById('walletRoleLabel');
-      if (roleLabel) roleLabel.innerText = 'SIMULATED WALLET · ZERO-RF OPTICAL';
-      const statAvail = document.getElementById('statAvailableBal');
-      if (statAvail) statAvail.innerText = '₹0';
-      const statOut = document.getElementById('statPendingOut');
-      if (statOut) statOut.innerText = '₹0';
-      const statIn = document.getElementById('statPendingIn');
-      if (statIn) statIn.innerText = '₹0';
-
-      // 4. Admin nav
-      const navAdmin = document.getElementById('navAdminBtn');
-      if (navAdmin) navAdmin.classList.add('hidden');
-
-      // 5. Profile view
-      const pName = document.getElementById('profileName');
-      if (pName) pName.innerText = 'Guest (Signed Out)';
-      const pVpa = document.getElementById('profileVpa');
-      if (pVpa) pVpa.innerText = 'Not signed in';
-      const pRole = document.getElementById('profileRole');
-      if (pRole) pRole.innerText = 'GUEST';
-      const pBal = document.getElementById('profileBalance');
-      if (pBal) pBal.innerText = '₹0';
-      const pDev = document.getElementById('profileDeviceId');
-      if (pDev) pDev.innerText = CURRENT_DEVICE_ID;
-      const pKey = document.getElementById('profilePubKey');
-      if (pKey) pKey.innerText = '—';
-      const pAvatar = document.getElementById('profileAvatar');
-      if (pAvatar) pAvatar.innerText = '👤';
-      const adminWrap = document.getElementById('adminAccessBtnWrap');
-      if (adminWrap) adminWrap.classList.add('hidden');
-      const signOutBtn = document.getElementById('profileSignOutBtn');
-      if (signOutBtn) signOutBtn.classList.add('hidden');
-      const signInBtn = document.getElementById('profileSignInBtn');
-      if (signInBtn) signInBtn.innerText = 'Sign In / Register';
-
-      // 6. Receive View
-      const staticVpa = document.getElementById('staticQrVpa');
-      if (staticVpa) staticVpa.innerText = 'Not signed in';
-      const receiveQrEl = document.getElementById('staticReceiveQr');
-      if (receiveQrEl) {
-        receiveQrEl.innerHTML = '<div style="padding: 24px 10px; color: var(--mu); text-align: center;"><p style="margin-bottom: 10px; font-size: 13px;">Sign in to generate your personal Receive QR</p><button type="button" class="btn btn-sm" onclick="toggleAccountModal(true); switchAuthTab(\'login\');">Sign In</button></div>';
-      }
-
-      // 7. Send View
-      const sendAvail = document.getElementById('sendAvailableNotice');
-      if (sendAvail) sendAvail.innerText = 'Available: ₹0';
-      const sendResult = document.getElementById('sendResultMsg');
-      if (sendResult) sendResult.innerText = '';
-      const sendQrWrap = document.getElementById('voucherQrContainer');
-      if (sendQrWrap) sendQrWrap.classList.add('hidden');
-
-      // 8. Transaction lists
-      renderHomeActivity();
-      renderFullLedger();
-    }
-
-    function updateProfileUI() {
-      if (!currentUser) {
-        renderSignedOutUI();
-        return;
-      }
-      const landingCard = document.getElementById('signedOutLandingCard');
-      if (landingCard) landingCard.classList.add('hidden');
-      const signOutBtn = document.getElementById('profileSignOutBtn');
-      if (signOutBtn) signOutBtn.classList.remove('hidden');
-      const signInBtn = document.getElementById('profileSignInBtn');
-      if (signInBtn) signInBtn.innerText = 'Switch Account';
-
-      const storedNonce = parseInt(localStorage.getItem('airupi_nonce_' + (currentUser.username || '')) || '0', 10);
-      currentNonce = Math.max(0, storedNonce);
-      document.getElementById('topUserName').innerText = currentUser.name.split(' ')[0] || currentUser.username;
-      document.getElementById('heroVpa').innerText = currentUser.vpa;
-      document.getElementById('heroDeviceId').innerText = CURRENT_DEVICE_ID;
-      document.getElementById('walletRoleLabel').innerText = `${currentUser.role.toUpperCase()} WALLET · ZERO-RF OPTICAL`;
-
-      const navAdmin = document.getElementById('navAdminBtn');
-      if (navAdmin) navAdmin.classList.toggle('hidden', currentUser.role !== 'admin');
-
-      renderBalance();
-      initUserKeys();
-      updateReceiveQrDisplay();
-      updateProfileView();
-      populatePublicRecipients();
-      refreshUserBalances();
-    }
-
-    function renderBalance() {
-      const el = document.getElementById('heroBalance');
-      const statAvail = document.getElementById('statAvailableBal');
-      if (!el) return;
-      if (!currentUser) {
-        el.innerText = balanceVisible ? '₹0' : '₹ ••••••';
-        if (statAvail) statAvail.innerText = balanceVisible ? '₹0' : '₹ ••••••';
-        return;
-      }
-      const balStr = '₹' + currentUser.balance.toLocaleString('en-IN');
-      el.innerText = balanceVisible ? balStr : '₹ ••••••';
-      if (statAvail) statAvail.innerText = balStr;
-
-      const sendAvail = document.getElementById('sendAvailableNotice');
-      if (sendAvail) sendAvail.innerText = `Available: ${balStr}`;
-    }
-
-    function toggleBalanceVisibility() {
-      balanceVisible = !balanceVisible;
-      renderBalance();
-    }
-
-    // --- 6. Real Authentication Engine ---
-    function toggleAccountModal(forceOpen) {
-      const modal = document.getElementById('accountModal');
-      if (!modal) return;
-      if (typeof forceOpen === 'boolean') {
-        modal.classList.toggle('hidden', !forceOpen);
-      } else {
-        modal.classList.toggle('hidden');
-      }
-      const errEl = document.getElementById('loginErrorMsg');
-      if (errEl) errEl.innerText = '';
-      const regErrEl = document.getElementById('regErrorMsg');
-      if (regErrEl) regErrEl.innerText = '';
-    }
-
-    function switchAuthTab(tab) {
-      document.getElementById('authTabBtnLogin').classList.toggle('on', tab === 'login');
-      document.getElementById('authTabBtnRegister').classList.toggle('on', tab === 'register');
-      document.getElementById('authFormLogin').classList.toggle('hidden', tab !== 'login');
-      document.getElementById('authFormRegister').classList.toggle('hidden', tab !== 'register');
-      document.getElementById('loginErrorMsg').innerText = '';
-      document.getElementById('regErrorMsg').innerText = '';
-    }
-
-    function updateRegVpaPreview(val) {
-      const u = val.trim().toLowerCase();
-      document.getElementById('regVpaPreview').innerText = u ? `VPA: ${u}@airupi` : 'VPA: <username>@airupi';
-    }
-
-    async function handleCustomLogin(e) {
-      e.preventDefault();
-      const u = document.getElementById('loginUsername').value.trim();
-      const p = document.getElementById('loginPassword').value.trim();
-      const errEl = document.getElementById('loginErrorMsg');
-      errEl.innerText = '';
-
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: u, password: p })
-        });
-        const data = await res.json();
-        if (res.ok && data.user) {
-          currentUser = data.user;
-          localStorage.setItem('airupi_auth_user', JSON.stringify(currentUser));
-          updateProfileUI();
-          toggleAccountModal(false);
-          triggerAutoSync('payer');
-          triggerAutoSync('merchant');
-          navGo('home');
-        } else {
-          errEl.innerText = data.error || 'Invalid credentials';
-        }
-      } catch (err) {
-        errEl.innerText = 'Server unreachable (offline)';
-      }
-    }
-
-    async function handleSignUp(e) {
-      e.preventDefault();
-      const name = document.getElementById('regName').value.trim();
-      const username = document.getElementById('regUsername').value.trim().toLowerCase();
-      const password = document.getElementById('regPassword').value.trim();
-      const errEl = document.getElementById('regErrorMsg');
-      errEl.innerText = '';
-
-      if (username === 'admin') {
-        errEl.innerText = 'Username "admin" is reserved';
-        return;
-      }
-
-      // Generate random Ed25519 signing keypair for this device
-      const keyPair = nacl.sign.keyPair();
-      const pubB64 = uint8ToB64(keyPair.publicKey);
-      const privB64 = uint8ToB64(keyPair.secretKey.slice(0, 32));
-
-      try {
-        const res = await fetch('/api/auth/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, username, password, pub_key: pubB64 })
-        });
-        const data = await res.json();
-        if (res.ok && data.user) {
-          // Store key strictly in client device localStorage
-          localStorage.setItem('airupi_privkey_' + username, privB64);
-          currentUser = data.user;
-          localStorage.setItem('airupi_auth_user', JSON.stringify(currentUser));
-          updateProfileUI();
-          toggleAccountModal(false);
-          navGo('home');
-        } else {
-          errEl.innerText = data.error || 'Registration failed';
-        }
-      } catch (err) {
-        errEl.innerText = 'Server unreachable (offline)';
-      }
-    }
-
-    async function handleSignOut() {
-      try {
-        await fetch('/api/auth/logout', { method: 'POST' });
-      } catch (e) {}
-      currentUser = null;
-      userKeyPair = null;
-      serverTxList = [];
-      lastSendErrorReason = null;
-      localStorage.removeItem('airupi_auth_user');
-      updateProfileUI();
-      navGo('home');
-      toggleAccountModal(true);
-      switchAuthTab('login');
-    }
-
-    async function checkAuthSession() {
-      if (!navigator.onLine) return;
-      try {
-        const res = await fetch('/api/auth/me');
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.user) {
-            currentUser = data.user;
-            localStorage.setItem('airupi_auth_user', JSON.stringify(currentUser));
-            updateProfileUI();
-          }
-        } else {
-          try { await res.text(); } catch (_) {}
-          if (res.status === 401) {
-            if (currentUser) {
-              currentUser = null;
-              userKeyPair = null;
-              serverTxList = [];
-              localStorage.removeItem('airupi_auth_user');
-              updateProfileUI();
-            }
-          }
-        }
-      } catch (e) {}
-    }
-
-    // Quick demo login for backward compatible test runners
-    async function quickLogin(username, password) {
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
-        });
-        const data = await res.json();
-        if (res.ok && data.user) {
-          currentUser = data.user;
-          localStorage.setItem('airupi_auth_user', JSON.stringify(currentUser));
-          updateProfileUI();
-          toggleAccountModal(false);
-          triggerAutoSync('payer');
-          triggerAutoSync('merchant');
-          navGo(currentUser.role === 'admin' ? 'admin' : 'home');
-        }
-      } catch (e) {}
-    }
-
-    // --- 7. Local Ledgers Storage & Balance Engine ---
-    function getLocalLedger(role) {
-      const key = role === 'payer' ? 'airupi_payer_ledger' : 'airupi_merchant_ledger';
-      return JSON.parse(localStorage.getItem(key) || '[]');
-    }
-
-    function saveLocalLedger(role, ledger) {
-      const key = role === 'payer' ? 'airupi_payer_ledger' : 'airupi_merchant_ledger';
-      localStorage.setItem(key, JSON.stringify(ledger));
-    }
-
-    function clearCurrentRoleLedger() {
-      saveLocalLedger('payer', []);
-      saveLocalLedger('merchant', []);
-      renderFullLedger();
-      renderHomeActivity();
-    }
-
-    async function refreshUserBalances() {
-      if (!currentUser) return;
-      try {
-        const res = await fetch('/api/user/transactions');
-        if (res.ok) {
-          const data = await res.json();
-          if (typeof data.balance === 'number') {
-            currentUser.balance = data.balance;
-            localStorage.setItem('airupi_auth_user', JSON.stringify(currentUser));
-            renderBalance();
-          }
-
-          // Calculate Pending Outgoing & Pending Incoming
-          const myVpa = (currentUser.vpa || '').toLowerCase();
-          const pLedger = getLocalLedger('payer');
-          const mLedger = getLocalLedger('merchant');
-
-          // Map server statuses & store authoritative transaction list
-          serverTxList = data.transactions || [];
-          const serverStatusMap = new Map((data.transactions || []).map(t => [txIdentity(t), t.status]));
-
-          // Synchronize nonce counter to highest observed nonce so offline vouchers never collide
-          const maxServerNonce = (data.transactions || [])
-            .filter(t => (t.payer || '').toLowerCase() === myVpa)
-            .reduce((max, t) => Math.max(max, t.nonce || t.n || 0), 0);
-          const maxLocalNonce = pLedger
-            .filter(t => (t.payer || '').toLowerCase() === myVpa)
-            .reduce((max, t) => Math.max(max, t.nonce || t.n || 0), 0);
-          const storedNonce = parseInt(localStorage.getItem('airupi_nonce_' + (currentUser.username || '')) || '0', 10);
-          currentNonce = Math.max(currentNonce, storedNonce, maxServerNonce, maxLocalNonce);
-          localStorage.setItem('airupi_nonce_' + currentUser.username, currentNonce);
-
-          // Update local ledgers with authoritative server status
-          let pUpdated = false;
-          for (const tx of pLedger) {
-            const st = serverStatusMap.get(txIdentity(tx));
-            if (st && tx.status !== st) {
-              tx.status = st;
-              pUpdated = true;
-            }
-          }
-          if (pUpdated) saveLocalLedger('payer', pLedger);
-
-          let mUpdated = false;
-          for (const tx of mLedger) {
-            const st = serverStatusMap.get(txIdentity(tx));
-            if (st && tx.status !== st) {
-              tx.status = st;
-              mUpdated = true;
-            }
-          }
-          if (mUpdated) saveLocalLedger('merchant', mLedger);
-
-          let pendingOut = 0;
-          for (const tx of pLedger) {
-            const st = serverStatusMap.get(txIdentity(tx)) || tx.status || tx.syncStatus || 'pending';
-            if (st !== 'settled' && st !== 'rejected' && st !== 'conflict') {
-              pendingOut += (tx.amt || 0);
-            }
-          }
-
-          let pendingIn = 0;
-          for (const tx of mLedger) {
-            const st = serverStatusMap.get(txIdentity(tx)) || tx.status || tx.syncStatus || 'verified offline';
-            if (st !== 'settled' && st !== 'rejected' && st !== 'conflict') {
-              pendingIn += (tx.amt || 0);
-            }
-          }
-
-          const outEl = document.getElementById('statPendingOut');
-          if (outEl) outEl.innerText = '₹' + pendingOut.toLocaleString('en-IN');
-          const inEl = document.getElementById('statPendingIn');
-          if (inEl) inEl.innerText = '₹' + pendingIn.toLocaleString('en-IN');
-
-          renderHomeActivity();
-          if (currentActiveView === 'hist') renderFullLedger();
-        }
-      } catch (e) {}
-    }
-
-    // --- 8. Send Money & Voucher Minting (Ed25519) ---
-    let lastSendErrorReason = null;
-
-    function validateSendForm(silent = false) {
-      const msgEl = document.getElementById('sendResultMsg');
-      const payeeEl = document.getElementById('sendRecipient');
-      const amtEl = document.getElementById('sendAmount');
-      const pinEl = document.getElementById('sendPin');
-
-      const payee = payeeEl ? payeeEl.value.trim() : '';
-      const rawAmt = amtEl ? amtEl.value.trim() : '';
-      const pin = pinEl ? pinEl.value.trim() : '';
-
-      if (!currentUser) {
-        if (!silent && msgEl) {
-          msgEl.style.color = 'var(--danger)';
-          msgEl.innerText = '⚠ Please sign in to send simulated offline payments.';
-        }
-        return { valid: false, reason: 'unauthenticated' };
-      }
-
-      // 1. Required Payee
-      if (!payee) {
-        if (!silent && msgEl) {
-          msgEl.style.color = 'var(--danger)';
-          msgEl.innerText = '⚠ Recipient VPA is required.';
-        }
-        return { valid: false, reason: 'payee_required' };
-      }
-
-      // 2. Amount Validation
-      if (rawAmt === '') {
-        if (!silent && msgEl) {
-          msgEl.style.color = 'var(--danger)';
-          msgEl.innerText = '⚠ Amount is required.';
-        }
-        return { valid: false, reason: 'amount_required' };
-      }
-
-      const numAmt = Number(rawAmt);
-      if (isNaN(numAmt) || !Number.isInteger(numAmt)) {
-        if (!silent && msgEl) {
-          msgEl.style.color = 'var(--danger)';
-          msgEl.innerText = '⚠ Enter valid whole rupee amount.';
-        }
-        return { valid: false, reason: 'amount_invalid' };
-      }
-
-      if (numAmt <= 0) {
-        if (!silent && msgEl) {
-          msgEl.style.color = 'var(--danger)';
-          msgEl.innerText = '⚠ Amount must be greater than ₹0.';
-        }
-        return { valid: false, reason: 'amount_zero_or_negative' };
-      }
-
-      if (numAmt > 1000000) {
-        if (!silent && msgEl) {
-          msgEl.style.color = 'var(--danger)';
-          msgEl.innerText = '⚠ Amount exceeds maximum limit of ₹10,00,000.';
-        }
-        return { valid: false, reason: 'amount_exceeds_limit' };
-      }
-
-      if (numAmt > currentUser.balance) {
-        if (!silent && msgEl) {
-          msgEl.style.color = 'var(--danger)';
-          msgEl.innerText = `⚠ Insufficient simulated funds (Available: ₹${currentUser.balance.toLocaleString('en-IN')})`;
-        }
-        return { valid: false, reason: 'insufficient_funds' };
-      }
-
-      // 3. PIN Validation
-      if (!pin) {
-        if (!silent && msgEl) {
-          msgEl.style.color = 'var(--danger)';
-          msgEl.innerText = '⚠ Demo UPI PIN is required.';
-        }
-        return { valid: false, reason: 'pin_required' };
-      }
-
-      if (pin !== '1234') {
-        if (!silent && msgEl) {
-          msgEl.style.color = 'var(--danger)';
-          msgEl.innerText = '⚠ Incorrect Demo UPI PIN (default is 1234)';
-        }
-        return { valid: false, reason: 'pin_incorrect' };
-      }
-
-      return { valid: true, payee, amount: numAmt, pin };
-    }
-
-    function onSendInputChanged(field) {
-      const msgEl = document.getElementById('sendResultMsg');
-      if (!msgEl) return;
-
-      // Only perform reactive clearing/validation if an error message is currently displayed
-      if (!lastSendErrorReason && !msgEl.innerText.startsWith('⚠')) return;
-
-      if (field === 'amount') {
-        const amtEl = document.getElementById('sendAmount');
-        const raw = amtEl ? amtEl.value.trim() : '';
-        const isAmtError = ['insufficient_funds', 'amount_zero_or_negative', 'amount_invalid', 'amount_required', 'amount_exceeds_limit'].includes(lastSendErrorReason);
-
-        if (isAmtError) {
-          if (raw === '') {
-            // Clearing the amount field resets the obsolete insufficient funds error
-            msgEl.innerText = '';
-            lastSendErrorReason = null;
-          } else {
-            const num = Number(raw);
-            if (isNaN(num) || !Number.isInteger(num)) {
-              msgEl.style.color = 'var(--danger)';
-              msgEl.innerText = '⚠ Enter valid whole rupee amount.';
-              lastSendErrorReason = 'amount_invalid';
-            } else if (num <= 0) {
-              msgEl.style.color = 'var(--danger)';
-              msgEl.innerText = '⚠ Amount must be greater than ₹0.';
-              lastSendErrorReason = 'amount_zero_or_negative';
-            } else if (currentUser && num > currentUser.balance) {
-              // Still exceeds balance: keep valid error updated
-              msgEl.style.color = 'var(--danger)';
-              msgEl.innerText = `⚠ Insufficient simulated funds (Available: ₹${currentUser.balance.toLocaleString('en-IN')})`;
-              lastSendErrorReason = 'insufficient_funds';
-            } else {
-              // Valid amount entered: reset obsolete error
-              msgEl.innerText = '';
-              lastSendErrorReason = null;
-            }
-          }
-        }
-      } else if (field === 'payee') {
-        if (lastSendErrorReason === 'payee_required') {
-          const payeeVal = document.getElementById('sendRecipient').value.trim();
-          if (payeeVal) {
-            msgEl.innerText = '';
-            lastSendErrorReason = null;
-          }
-        }
-      } else if (field === 'pin') {
-        if (lastSendErrorReason === 'pin_required' || lastSendErrorReason === 'pin_incorrect') {
-          const pinVal = document.getElementById('sendPin').value.trim();
-          if (pinVal === '1234') {
-            msgEl.innerText = '';
-            lastSendErrorReason = null;
-          }
-        }
-      }
-    }
-
-    function setSendRecipient(vpa) {
-      const el = document.getElementById('sendRecipient');
-      if (el) {
-        el.value = vpa;
-        onSendInputChanged('payee');
-      }
-    }
-
-    function adjustAmount(delta) {
-      const el = document.getElementById('sendAmount');
-      if (!el) return;
-      el.value = Math.max(1, (parseInt(el.value, 10) || 0) + delta);
-      onSendInputChanged('amount');
-    }
-
-    function updateSendView() {
-      renderBalance();
-    }
-
-    async function populatePublicRecipients() {
-      try {
-        const res = await fetch('/api/auth/users/public');
-        if (res.ok) {
-          const data = await res.json();
-          const wrap = document.getElementById('recipientPillContainer');
-          if (!wrap || !data.users) return;
-          const otherUsers = data.users.filter(u => !currentUser || u.vpa.toLowerCase() !== currentUser.vpa.toLowerCase());
-          if (otherUsers.length > 0) {
-            wrap.innerHTML = otherUsers.slice(0, 5).map(u => `
-              <button type="button" class="pill btn-sm" onclick="setSendRecipient('${u.vpa}')">
-                ${u.role === 'merchant' ? '🏪' : '👤'} ${u.name.split(' ')[0]}
-              </button>
-            `).join('');
-          }
-        }
-      } catch (e) {}
-    }
-
-    function handleMintPayment(e) {
-      e.preventDefault();
-      const qrContainer = document.getElementById('voucherQrContainer');
-      const msgEl = document.getElementById('sendResultMsg');
-
-      const check = validateSendForm(false);
-      if (!check.valid) {
-        lastSendErrorReason = check.reason;
-        if (qrContainer) qrContainer.classList.add('hidden');
-        if (check.reason === 'unauthenticated') {
-          toggleAccountModal(true);
-        }
-        return;
-      }
-
-      lastSendErrorReason = null;
-      const { payee, amount } = check;
-
-      const storedNonce = parseInt(localStorage.getItem('airupi_nonce_' + (currentUser.username || '')) || '0', 10);
-      currentNonce = Math.max(currentNonce, storedNonce) + 1;
-      localStorage.setItem('airupi_nonce_' + currentUser.username, currentNonce);
-
-      const timestamp = Math.floor(Date.now() / 1000);
-      const canonical = `${currentUser.vpa}|${payee}|${amount}|${currentNonce}|${timestamp}`;
-      const msgBytes = new TextEncoder().encode(canonical);
-      const sigBytes = nacl.sign.detached(msgBytes, userKeyPair.secretKey);
-
-      const voucher = {
-        v: "1",
-        payer: currentUser.vpa,
-        payee: payee,
-        amt: amount,
-        n: currentNonce,
-        t: timestamp,
-        devId: CURRENT_DEVICE_ID,
-        pub: currentUser.pub_key,
-        sig: uint8ToB64(sigBytes)
-      };
-
-      latestMintedVoucher = voucher;
-
-      // Render genuine QR Code
-      const qrEl = document.getElementById('qrcode-display');
-      qrEl.innerHTML = '';
-      new QRCode(qrEl, {
-        text: JSON.stringify(voucher),
-        width: 220,
-        height: 220,
-        correctLevel: QRCode.CorrectLevel.M
-      });
-
-      if (qrContainer) qrContainer.classList.remove('hidden');
-      document.getElementById('voucherDetailsPreview').innerText = `Payer: ${voucher.payer} | Nonce #${voucher.n} | ₹${voucher.amt}`;
-      msgEl.style.color = 'var(--ok)';
-      msgEl.innerText = `✓ Signed offline voucher #${voucher.n}. Show QR to recipient.`;
-
-      // Save to Payer Ledger as Pending
-      const pLedger = getLocalLedger('payer');
-      pLedger.unshift({ ...voucher, synced: false, status: "pending", syncStatus: "pending" });
-      saveLocalLedger('payer', pLedger);
-
-      renderHomeActivity();
-      refreshUserBalances();
-      triggerAutoSync('payer');
-    }
-
-    // --- 9. Receive View & Static QR ---
-    function updateReceiveQrDisplay() {
-      const qrEl = document.getElementById('staticReceiveQr');
-      const vpaEl = document.getElementById('staticQrVpa');
-      const pubPreview = document.getElementById('staticQrPubPreview');
-      const inList = document.getElementById('receiveIncomingList');
-
-      if (!currentUser) {
-        if (vpaEl) vpaEl.innerText = 'Not signed in';
-        if (pubPreview) pubPreview.innerText = '—';
-        if (qrEl) qrEl.innerHTML = '<div style="padding: 24px 10px; color: var(--mu); text-align: center;"><p style="margin-bottom: 10px; font-size: 13px;">Sign in to generate your personal Receive QR</p><button type="button" class="btn btn-sm" onclick="toggleAccountModal(true); switchAuthTab(\'login\');">Sign In</button></div>';
-        if (inList) inList.innerHTML = '<li><small>Sign in to view received payments</small></li>';
-        return;
-      }
-
-      if (vpaEl) vpaEl.innerText = currentUser.vpa;
-      if (pubPreview) pubPreview.innerText = (currentUser.pub_key || '').substring(0, 24) + '...';
-
-      if (!qrEl) return;
-      qrEl.innerHTML = '';
-      new QRCode(qrEl, {
-        text: `upi://pay?pa=${encodeURIComponent(currentUser.vpa)}&pn=${encodeURIComponent(currentUser.name)}&cu=INR`,
-        width: 196,
-        height: 196,
-        correctLevel: QRCode.CorrectLevel.M
-      });
-
-      // Render incoming list
-      if (inList) {
-        const incomingTxs = getMergedTransactions().filter(tx => getTxDirection(tx).isIncoming);
-        if (incomingTxs.length === 0) {
-          inList.innerHTML = '<li><small>No incoming vouchers recorded yet</small></li>';
-        } else {
-          inList.innerHTML = incomingTxs.slice(0, 6).map(tx => renderTxRow(tx)).join('');
-        }
-      }
-    }
-
-    // --- 10. Optical Camera Scanner & Offline Verification ---
-    let scannerStream = null;
-    let isScanningLocked = false;
-
-    async function toggleScanner() {
-      const btn = document.getElementById('btnToggleCam');
-      const camStatus = document.getElementById('camStatus');
-
-      if (scannerStream) {
-        scannerStream.getTracks().forEach(t => t.stop());
-        scannerStream = null;
-        btn.innerText = "START CAMERA SCANNER";
-        camStatus.innerText = "STANDBY";
-        camStatus.style.color = "var(--mu)";
-      } else {
-        try {
-          scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-          const video = document.getElementById('webcamVideo');
-          video.srcObject = scannerStream;
-          btn.innerText = "STOP CAMERA SCANNER";
-          camStatus.innerText = "SCANNING...";
-          camStatus.style.color = "var(--ok)";
-          requestAnimationFrame(scanTick);
-        } catch (err) {
-          alert("Camera access denied or unavailable on this device.");
-        }
-      }
-    }
-
-    function scanTick() {
-      if (!scannerStream) return;
-      const video = document.getElementById('webcamVideo');
-      if (video.readyState === video.HAVE_ENOUGH_DATA && !isScanningLocked) {
-        const canvas = document.getElementById('qrCanvas');
-        const ctx = canvas.getContext('2d');
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "dontInvert" });
-        if (code && code.data) processScannedQr(code.data);
-      }
-      requestAnimationFrame(scanTick);
-    }
-
-    function simulateScanLatestVoucher() {
-      let v = latestMintedVoucher;
-      if (!v) {
-        const pLedger = getLocalLedger('payer');
-        if (pLedger && pLedger.length > 0) v = pLedger[0];
-      }
-      if (!v) {
-        alert("No voucher minted yet. Go to 'Send' tab and mint one first!");
-        return;
-      }
-      processScannedQr(JSON.stringify(v));
-    }
-
-    function processScannedQr(text) {
-      if (isScanningLocked) return;
-      const banner = document.getElementById('verdictBanner');
-
-      try {
-        const v = JSON.parse(text);
-        if (!v.v || !v.payer || !v.payee || !v.pub || !v.sig) return;
-        if (typeof v.amt !== 'number' || v.amt <= 0 || !Number.isInteger(v.amt)) return;
-        if (typeof v.n !== 'number' || v.n <= 0 || !Number.isInteger(v.n)) return;
-        if (typeof v.t !== 'number' || v.t <= 0) return;
-
-        // Timestamp window check (10 min past, 60s future drift)
-        const now = Math.floor(Date.now() / 1000);
-        if (v.t > now + 60 || v.t < now - 600) {
-          isScanningLocked = true;
-          banner.classList.remove('hidden');
-          banner.style.background = "var(--danger-bg)";
-          banner.style.color = "var(--danger)";
-          banner.innerText = `⚠ EXPIRED OR FUTURE VOUCHER (t=${v.t})`;
-          setTimeout(() => { banner.classList.add('hidden'); isScanningLocked = false; }, 2500);
-          return;
-        }
-
-        // Replay Protection (pub:nonce)
-        const nonceKey = txIdentity(v);
-        if (knownNonces.has(nonceKey)) {
-          isScanningLocked = true;
-          banner.classList.remove('hidden');
-          banner.style.background = "var(--danger-bg)";
-          banner.style.color = "var(--danger)";
-          banner.innerText = `⚠ DOUBLE-SPEND BLOCKED! (Nonce #${v.n} already verified)`;
-          if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
-          setTimeout(() => { banner.classList.add('hidden'); isScanningLocked = false; }, 2500);
-          return;
-        }
-
-        // Cryptographic Ed25519 detached signature verification
-        const canonical = `${v.payer}|${v.payee}|${v.amt}|${v.n}|${v.t}`;
-        const msgBytes = new TextEncoder().encode(canonical);
-        const sigBytes = b64ToUint8(v.sig);
-        const pubBytes = b64ToUint8(v.pub);
-
-        if (pubBytes.length !== 32 || sigBytes.length !== 64) {
-          throw new Error("Invalid key or signature length");
-        }
-
-        const isValid = nacl.sign.detached.verify(msgBytes, sigBytes, pubBytes);
-        if (!isValid) {
-          isScanningLocked = true;
-          banner.classList.remove('hidden');
-          banner.style.background = "var(--danger-bg)";
-          banner.style.color = "var(--danger)";
-          banner.innerText = "⚠ FRAUD ATTEMPT: INVALID ED25519 SIGNATURE!";
-          setTimeout(() => { banner.classList.add('hidden'); isScanningLocked = false; }, 2500);
-          return;
-        }
-
-        // Check key binding if payer is a seeded demo identity
-        const payerUname = v.payer.split('@')[0].toLowerCase();
-        if (DEMO_SEEDS_B64[payerUname]) {
-          const expectedPub = uint8ToB64(nacl.sign.keyPair.fromSeed(b64ToUint8(DEMO_SEEDS_B64[payerUname])).publicKey);
-          if (v.pub !== expectedPub) {
-            isScanningLocked = true;
-            banner.classList.remove('hidden');
-            banner.style.background = "var(--danger-bg)";
-            banner.style.color = "var(--danger)";
-            banner.innerText = `⚠ KEY BINDING MISMATCH: Unauthorized public key for ${v.payer}`;
-            setTimeout(() => { banner.classList.add('hidden'); isScanningLocked = false; }, 2500);
-            return;
-          }
-        }
-
-        // Verification Succeeded!
-        isScanningLocked = true;
-        banner.classList.add('hidden');
-        playSuccessChime();
-        if (navigator.vibrate) navigator.vibrate(200);
-
-        // Record receipt in merchant ledger and persist replay protection
-        knownNonces.add(nonceKey);
-        persistNonces();
-
-        const mLedger = getLocalLedger('merchant');
-        mLedger.unshift({ ...v, targetDeviceId: CURRENT_DEVICE_ID, synced: false, syncStatus: "verified offline" });
-        saveLocalLedger('merchant', mLedger);
-
-        triggerAutoSync('merchant');
-        renderHomeActivity();
-        refreshUserBalances();
-
-        // Show verified success modal
-        document.getElementById('modalAmount').innerText = v.amt.toLocaleString('en-IN');
-        document.getElementById('modalPayer').innerText = v.payer;
-        document.getElementById('modalNonce').innerText = '#' + v.n;
-        document.getElementById('modalTime').innerText = new Date(v.t * 1000).toLocaleTimeString();
-
-        const modal = document.getElementById('successModal');
-        modal.classList.remove('hidden');
-
-        const nextBtn = document.getElementById('modalNextBtn');
-        nextBtn.disabled = true;
-        nextBtn.innerText = "VERIFYING (3s)...";
-
-        let countdown = 3;
-        const interval = setInterval(() => {
-          countdown -= 1;
-          if (countdown > 0) {
-            nextBtn.innerText = `READY IN (${countdown}s)...`;
-          } else {
-            clearInterval(interval);
-            nextBtn.disabled = false;
-            nextBtn.innerText = "SCAN NEXT";
-          }
-        }, 1000);
-
-      } catch (err) {
-        banner.classList.remove('hidden');
-        banner.style.background = "var(--danger-bg)";
-        banner.style.color = "var(--danger)";
-        banner.innerText = "⚠ MALFORMED QR VOUCHER PAYLOAD";
-        setTimeout(() => { banner.classList.add('hidden'); isScanningLocked = false; }, 2000);
-      }
-    }
-
-    function dismissSuccessAndResume() {
-      document.getElementById('successModal').classList.add('hidden');
-      setTimeout(() => { isScanningLocked = false; }, 1200);
-    }
-
-    // --- 11. Ledger & History Rendering ---
-    function getTxDirection(tx) {
-      const myVpa = (currentUser && currentUser.vpa ? currentUser.vpa : '').trim().toLowerCase();
-      const payerVpa = (tx.payer || '').trim().toLowerCase();
-      const payeeVpa = (tx.payee || '').trim().toLowerCase();
-
-      const isOutgoing = Boolean(myVpa && payerVpa === myVpa);
-      const isIncoming = Boolean(myVpa && payeeVpa === myVpa);
-
-      return { isOutgoing, isIncoming, myVpa, payerVpa, payeeVpa };
-    }
-
-    function renderTxRow(tx) {
-      const { isOutgoing, isIncoming } = getTxDirection(tx);
-      let sign = "";
-      let color = "var(--tx)";
-      let counterparty = "";
-
-      if (isOutgoing) {
-        sign = "−"; // Unicode minus
-        color = "var(--danger)";
-        counterparty = `To ${tx.payee || 'payee@airupi'}`;
-      } else if (isIncoming) {
-        sign = "+";
-        color = "var(--ok)";
-        counterparty = `From ${tx.payer || 'payer@airupi'}`;
-      } else {
-        sign = "";
-        color = "var(--mu)";
-        counterparty = `${tx.payer || 'sender'} → ${tx.payee || 'receiver'}`;
-      }
-      
-      const st = (tx.status || tx.syncStatus || 'pending').toLowerCase();
-      let badge = '';
-      if (st === 'conflict') {
-        badge = `<span class="pill btn-sm" style="color: var(--danger); border-color: var(--danger); background: var(--danger-bg);">CONFLICT ⚠</span>`;
-      } else if (st === 'rejected' || st === 'rejected_insufficient_funds') {
-        badge = `<span class="pill btn-sm" style="color: var(--danger); border-color: var(--danger); background: var(--danger-bg);">REJECTED ✕</span>`;
-      } else if (st === 'settled') {
-        badge = `<span class="pill btn-sm" style="color: var(--ok); border-color: var(--ok); background: rgba(52, 211, 153, 0.12); font-weight: 800;">SETTLED ✓</span>`;
-      } else if (st === 'reconciled') {
-        badge = `<span class="pill btn-sm" style="color: var(--ac); border-color: var(--ac); background: rgba(99, 102, 241, 0.12);">RECONCILED · PENDING SETTLEMENT</span>`;
-      } else if (st === 'verified offline') {
-        badge = `<span class="pill btn-sm" style="color: var(--warn); border-color: var(--warn); background: rgba(245, 158, 11, 0.12);">VERIFIED OFFLINE ⏳</span>`;
-      } else if (st === 'awaiting_payer' || st === 'missing_payer') {
-        badge = `<span class="pill btn-sm" style="color: var(--warn); border-color: var(--warn); background: rgba(245, 158, 11, 0.12);">Awaiting sender sync ⏳</span>`;
-      } else {
-        // 'pending', 'synced', 'received', 'awaiting_recipient', 'missing_merchant', or any unconfirmed state
-        badge = `<span class="pill btn-sm" style="color: var(--warn); border-color: var(--warn); background: rgba(245, 158, 11, 0.12);">Awaiting recipient / Pending settlement ⏳</span>`;
-      }
-
-      return `
-        <li class="tx-row">
-          <div style="min-width: 0; flex: 1;">
-            <b style="display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px;">${counterparty}</b>
-            <small class="mono" style="color: var(--mu); font-size: 11px;">Nonce #${tx.n || tx.nonce || '--'} · ${new Date((tx.t || tx.timestamp || Date.now()/1000) * 1000).toLocaleTimeString()}</small>
-          </div>
-          <div style="text-align: right; flex-shrink: 0;">
-            <b class="mono" style="color: ${color}; font-size: 15px;">${sign}₹${(tx.amt || tx.amount || 0).toLocaleString('en-IN')}</b><br>
-            ${badge}
-          </div>
-        </li>
-      `;
-    }
-
-    function getMergedTransactions() {
-      const myVpa = (currentUser && currentUser.vpa ? currentUser.vpa : '').trim().toLowerCase();
-      const p = getLocalLedger('payer');
-      const m = getLocalLedger('merchant');
-      const txMap = new Map();
-
-      // Only include local items that pertain to currentUser
-      for (const tx of [...p, ...m]) {
-        const payer = (tx.payer || '').trim().toLowerCase();
-        const payee = (tx.payee || '').trim().toLowerCase();
-        if (myVpa && (payer === myVpa || payee === myVpa)) {
-          txMap.set(txIdentity(tx), tx);
-        }
-      }
-
-      for (const stx of serverTxList) {
-        const idKey = txIdentity(stx);
-        if (txMap.has(idKey)) {
-          const item = txMap.get(idKey);
-          item.status = stx.status;
-        } else {
-          txMap.set(idKey, {
-            ...stx,
-            amt: stx.amount,
-            n: stx.nonce,
-            t: stx.timestamp,
-            pub: stx.pub_key
-          });
-        }
-      }
-      return Array.from(txMap.values()).sort((a, b) => (b.t || b.timestamp) - (a.t || a.timestamp));
-    }
-
-    function renderHomeActivity() {
-      const listEl = document.getElementById('homeTxList');
-      if (!listEl) return;
-      if (!currentUser) {
-        listEl.innerHTML = `<li style="text-align: center; padding: 20px 12px; color: var(--mu);"><p style="margin-bottom: 8px; font-size: 13px;">Please sign in to view your recent activity.</p><button type="button" class="btn btn-sm" onclick="toggleAccountModal(true); switchAuthTab('login');">Sign In / Register</button></li>`;
-        return;
-      }
-      const combined = getMergedTransactions().slice(0, 4);
-
-      if (combined.length === 0) {
-        listEl.innerHTML = `<li><small>No transactions recorded yet</small></li>`;
-        return;
-      }
-      listEl.innerHTML = combined.map(tx => renderTxRow(tx)).join('');
-    }
-
-    function setHistFilter(f) {
-      histFilter = f;
-      document.getElementById('hfAll').classList.toggle('on', f === 'a');
-      document.getElementById('hfSent').classList.toggle('on', f === 's');
-      document.getElementById('hfRecv').classList.toggle('on', f === 'r');
-      document.getElementById('hfSettled').classList.toggle('on', f === 'settled');
-      renderFullLedger();
-    }
-
-    function renderFullLedger() {
-      const listEl = document.getElementById('fullLedgerList');
-      if (!listEl) return;
-      if (!currentUser) {
-        listEl.innerHTML = `<li style="text-align: center; padding: 20px 12px; color: var(--mu);"><p style="margin-bottom: 8px; font-size: 13px;">Please sign in to view your transaction ledger.</p><button type="button" class="btn btn-sm" onclick="toggleAccountModal(true); switchAuthTab('login');">Sign In / Register</button></li>`;
-        return;
-      }
-      let all = getMergedTransactions();
-
-      if (histFilter === 's') {
-        all = all.filter(x => getTxDirection(x).isOutgoing);
-      }
-      if (histFilter === 'r') {
-        all = all.filter(x => getTxDirection(x).isIncoming);
-      }
-      if (histFilter === 'settled') {
-        all = all.filter(x => (x.status || x.syncStatus || '').toLowerCase() === 'settled');
-      }
-
-      if (all.length === 0) {
-        listEl.innerHTML = `<li><small>No records matching filter</small></li>`;
-        return;
-      }
-      listEl.innerHTML = all.map(tx => renderTxRow(tx)).join('');
-    }
-
-    // --- 12. User Profile View ---
-    function updateProfileView() {
-      if (!currentUser) {
-        renderSignedOutUI();
-        return;
-      }
-      document.getElementById('profileName').innerText = currentUser.name || currentUser.username;
-      document.getElementById('profileVpa').innerText = currentUser.vpa;
-      document.getElementById('profileRole').innerText = (currentUser.role || 'USER').toUpperCase();
-      document.getElementById('profileBalance').innerText = '₹' + (currentUser.balance || 0).toLocaleString('en-IN');
-      document.getElementById('profileDeviceId').innerText = CURRENT_DEVICE_ID;
-      document.getElementById('profilePubKey').innerText = (currentUser.pub_key || '').substring(0, 24) + '...';
-      document.getElementById('profileAvatar').innerText = (currentUser.name || currentUser.username)[0].toUpperCase();
-
-      const adminWrap = document.getElementById('adminAccessBtnWrap');
-      if (adminWrap) adminWrap.classList.toggle('hidden', currentUser.role !== 'admin');
-    }
-
-    // --- 13. Background Auto-Sync Engine ---
-    let syncBusy = { payer: false, merchant: false };
-
-    async function triggerAutoSync(role) {
-      if (!navigator.onLine) {
-        updateNetworkBadge(false);
-        return;
-      }
-      if (syncBusy[role]) return;
-
-      const ledger = getLocalLedger(role);
-      const unsynced = ledger.filter(tx => !tx.synced).slice(0, 100);
-      if (unsynced.length === 0) {
-        updateNetworkBadge(true);
-        return;
-      }
-
-      const endpoint = role === 'payer' ? '/api/sync/payer' : '/api/sync/merchant';
-      syncBusy[role] = true;
-
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
-
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ deviceId: CURRENT_DEVICE_ID, records: unsynced }),
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-
-        if (res.ok) {
-          const data = await res.json();
-          if (data && Array.isArray(data.results)) {
-            const statusMap = new Map(data.results.map(r => [r.identity, r.status]));
-            const updated = getLocalLedger(role).map(tx => {
-              const st = statusMap.get(txIdentity(tx));
-              const effectiveStatus = (st === 'received' && role === 'payer') ? 'awaiting_recipient' : st;
-              return st ? { ...tx, synced: st === 'received' || st === 'already_received', syncStatus: effectiveStatus } : tx;
-            });
-            saveLocalLedger(role, updated);
-            renderHomeActivity();
-            if (currentActiveView === 'hist') renderFullLedger();
-            updateNetworkBadge(true);
-            refreshUserBalances();
-          }
-        }
-      } catch (err) {
-        updateNetworkBadge(false);
-      } finally {
-        syncBusy[role] = false;
-      }
-    }
-
-    function updateNetworkBadge(isOnline) {
-      const badge = document.getElementById('netPill');
-      if (!badge) return;
-      if (isOnline) {
-        badge.innerHTML = '● <span class="net-text">Online</span>';
-        badge.style.color = 'var(--ok)';
-        badge.style.borderColor = 'var(--ok)';
-      } else {
-        badge.innerHTML = '● <span class="net-text">Offline</span>';
-        badge.style.color = 'var(--danger)';
-        badge.style.borderColor = 'var(--danger)';
-      }
-    }
-
-    // --- 14. Admin Console Engine ---
-    async function refreshAdminData() {
-      try {
-        const [uRes, aRes, rRes] = await Promise.all([
-          fetch('/api/admin/users'),
-          fetch('/api/admin/audit'),
-          fetch('/api/reconciliation')
-        ]);
-
-        if (uRes.ok) {
-          const uData = await uRes.json();
-          document.getElementById('adminCountUsers').innerText = uData.users.length;
-          const tbody = document.querySelector('#adminUsersTable tbody');
-          tbody.innerHTML = uData.users.map(u => `
-            <tr class="mono">
-              <td><b>${u.username}</b><br><small>${u.name}</small></td>
-              <td><span class="pill btn-sm">${u.role}</span></td>
-              <td>${u.vpa}</td>
-              <td><b>₹${u.balance.toLocaleString('en-IN')}</b></td>
-              <td><small>${u.pub_key.substring(0, 16)}...</small></td>
-            </tr>
-          `).join('');
-        } else if (uRes.status === 403) {
-          const tbody = document.querySelector('#adminUsersTable tbody');
-          if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="color:var(--warn);text-align:center;">🔒 Admin role required.</td></tr>';
-        }
-
-        if (rRes.ok) {
-          const rData = await rRes.json();
-          const conflictCount = rData.results.filter(r => r.status === 'conflict').length;
-          document.getElementById('adminCountConflicts').innerText = conflictCount;
-
-          const tbody = document.querySelector('#adminReconTable tbody');
-          tbody.innerHTML = rData.results.map(r => {
-            const stColor = r.status === 'reconciled' ? 'var(--ok)' : r.status === 'conflict' ? 'var(--danger)' : 'var(--warn)';
-            return `
-              <tr class="mono">
-                <td><small>${r.identity.substring(0, 20)}...</small></td>
-                <td><b style="color: ${stColor};">${r.status.toUpperCase()}</b></td>
-                <td>${r.status === 'missing_payer' ? '❌' : '✓ Observed'}</td>
-                <td>${r.status === 'missing_merchant' ? '❌' : '✓ Observed'}</td>
-              </tr>
-            `;
-          }).join('');
-        }
-
-        if (aRes.ok) {
-          const aData = await aRes.json();
-          const tbody = document.querySelector('#adminAuditTable tbody');
-          tbody.innerHTML = aData.audit_logs.map(l => `
-            <tr class="mono">
-              <td><small>${new Date(l.timestamp * 1000).toLocaleTimeString()}</small></td>
-              <td><b>${l.action}</b></td>
-              <td>${l.username || 'System'}</td>
-              <td><small>${l.details}</small></td>
-            </tr>
-          `).join('');
-        }
-      } catch (e) {}
-    }
-
-    // --- 15. Theme & Lifecycle Initialization ---
-    const themeBtn = document.getElementById('themePill');
-    themeBtn.onclick = () => {
-      const next = document.documentElement.dataset.t === 'd' ? 'l' : 'd';
-      document.documentElement.dataset.t = next;
-      localStorage.setItem('airupi_theme', next);
-    };
-    const savedTheme = localStorage.getItem('airupi_theme') || 'd';
-    document.documentElement.dataset.t = savedTheme;
-
-    window.addEventListener('online', () => {
-      updateNetworkBadge(true);
-      triggerAutoSync('payer');
-      triggerAutoSync('merchant');
-      refreshUserBalances();
-    });
-    window.addEventListener('offline', () => updateNetworkBadge(false));
-
-    setInterval(() => {
-      if (navigator.onLine) {
-        triggerAutoSync('payer');
-        triggerAutoSync('merchant');
-        refreshUserBalances();
-      }
-    }, 5000);
-
-    // Initial load sync
-    updateProfileUI();
-    renderHomeActivity();
-    updateNetworkBadge(navigator.onLine);
-    checkAuthSession();
-
-    // Service Worker Registration
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js')
-        .then(reg => console.log('[AirUPI] SW registered:', reg.scope))
-        .catch(err => console.warn('[AirUPI] SW registration failed:', err));
-    }
-  </script>
+  <script src="/static/js/app.js"></script>
 </body>
 </html>

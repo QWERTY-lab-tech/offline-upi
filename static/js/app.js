@@ -76,7 +76,93 @@
   let lastRevealedPendingOut = 0;
   let lastRevealedPendingIn = 0;
   let histFilter = 'a';
+  let histSearchQuery = '';
+  let activeAdminTab = 'overview';
+  let activeBankTab = 'overview';
   let currentActiveView = 'home';
+
+  const NON_WALLET_ROLES = new Set(['admin', 'bank_operator']);
+  function isNonWalletRole(user = currentUser) {
+    return Boolean(user && NON_WALLET_ROLES.has(user.role));
+  }
+  function isMerchantUser(user = currentUser) {
+    return Boolean(user && user.role === 'merchant');
+  }
+  function isBankOperator(user = currentUser) {
+    return Boolean(user && user.role === 'bank_operator');
+  }
+  function isAdminUser(user = currentUser) {
+    return Boolean(user && user.role === 'admin');
+  }
+  function defaultViewForRole(user = currentUser) {
+    if (!user) return 'home';
+    if (user.role === 'admin') return 'admin';
+    if (user.role === 'bank_operator') return 'bank';
+    if (user.role === 'merchant') return 'merchant';
+    return 'home';
+  }
+
+  function i18nT(key, fallback) {
+    if (global.AirI18n && typeof global.AirI18n.t === 'function') {
+      const val = global.AirI18n.t(key);
+      if (val && val !== key) return val;
+    }
+    return fallback !== undefined ? fallback : key;
+  }
+
+  function applyLang(lang) {
+    if (global.AirI18n && typeof global.AirI18n.applyDom === 'function') {
+      global.AirI18n.applyDom(lang);
+    }
+    updateNetworkBadge(navigator.onLine);
+    renderBalance();
+    updateProfileUI();
+    if (currentUser && isMerchantUser()) renderMerchantDashboard();
+    if (currentActiveView === 'hist') renderFullLedger();
+    if (currentActiveView === 'receive') updateReceiveQrDisplay();
+    if (currentActiveView === 'send') renderSendLockState();
+  }
+
+  function resolveThemeMode(pref) {
+    if (pref === 'l' || pref === 'd') return pref;
+    try {
+      return global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches ? 'd' : 'l';
+    } catch (_) {
+      return 'd';
+    }
+  }
+  function applyThemePref(pref) {
+    const clean = (pref === 'l' || pref === 'd' || pref === 's') ? pref : 's';
+    const resolved = resolveThemeMode(clean);
+    document.documentElement.dataset.themePref = clean;
+    document.documentElement.dataset.t = resolved;
+    try {
+      localStorage.setItem('airupi_theme_pref', clean);
+      localStorage.setItem('airupi_theme', resolved);
+    } catch (_) {}
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', resolved === 'd' ? '#080808' : '#f6f6f4');
+    const pill = document.getElementById('themePill');
+    if (pill) {
+      const label = clean === 'l' ? '☀' : clean === 'd' ? '🌙' : '◐';
+      pill.textContent = label;
+      pill.setAttribute('title', `Theme: ${clean === 'l' ? 'Light' : clean === 'd' ? 'Dark' : 'System'} (click to switch)`);
+    }
+    document.getElementById('themeSegLight')?.classList.toggle('on', clean === 'l');
+    document.getElementById('themeSegDark')?.classList.toggle('on', clean === 'd');
+    document.getElementById('themeSegSystem')?.classList.toggle('on', clean === 's');
+  }
+  function updateRoleNavigation() {
+    const roleGroup = !currentUser ? 'guest'
+      : currentUser.role === 'admin' ? 'admin'
+      : currentUser.role === 'bank_operator' ? 'bank_operator'
+      : currentUser.role === 'merchant' ? 'merchant'
+      : 'customer';
+    document.querySelectorAll('#bottomNav button[data-roles]').forEach((btn) => {
+      const allowed = String(btn.dataset.roles || '').split(',').map((s) => s.trim());
+      btn.classList.toggle('hidden', !allowed.includes(roleGroup));
+    });
+  }
   let latestMintedVoucher = null;
   let activePendingLock = null;
   let serverTxList = [];
@@ -203,17 +289,17 @@
     banner.textContent = String(text);
     banner.classList.remove('hidden');
     if (kind === 'ok') {
-      banner.style.background = 'rgba(52, 211, 153, 0.14)';
+      banner.style.background = 'var(--ok-soft)';
       banner.style.color = 'var(--ok)';
-      banner.style.border = '1px solid var(--ok)';
+      banner.style.border = '1px solid var(--ok-border)';
     } else if (kind === 'warn') {
-      banner.style.background = 'rgba(245, 158, 11, 0.14)';
+      banner.style.background = 'var(--warn-soft)';
       banner.style.color = 'var(--warn)';
-      banner.style.border = '1px solid var(--warn)';
+      banner.style.border = '1px solid var(--warn-border)';
     } else {
-      banner.style.background = 'var(--danger-bg)';
+      banner.style.background = 'var(--danger-soft)';
       banner.style.color = 'var(--danger)';
-      banner.style.border = '1px solid var(--danger)';
+      banner.style.border = '1px solid var(--danger-border)';
     }
     if (timeoutMs > 0) {
       clearTimeout(scanCooldownTimer);
@@ -596,27 +682,36 @@
     }
   }
 
+  let scannerStarting = false;
+  let lastScanFrameAt = 0;
+  let scanFrameCounter = 0;
+  let lastDecodedText = '';
+  let lastDecodedAt = 0;
+  let nativeQrDetector = null;
+  let receiveQrMode = 'static';
+  let activeDynamicQr = null;
+  let dynQrExpiryTimer = null;
+
   function describeKeyState(state, userObj = currentUser) {
-    const pubPrefix = userObj && userObj.pub_key ? String(userObj.pub_key).substring(0, 12) + '…' : 'unknown';
     switch (state) {
       case 'ready':
-        return { title: 'Bound & Ready ✓', detail: `Device signing key matches bound key (${pubPrefix}).`, label: 'Bound & Ready ✓', color: 'var(--ok)' };
+        return { title: i18nT('sec_title_ready', 'Account security ready'), detail: i18nT('sec_detail_ready', 'Your device is ready to approve and sign payments.'), label: i18nT('sec_label_ready', 'Ready'), color: 'var(--ok)' };
       case 'locked':
-        return { title: 'Signing Key Locked (Password Required)', detail: `Bound key (${pubPrefix}) is stored encrypted on this device. Enter your account password once below (separate from your UPI PIN) to unlock signing after reload.`, label: 'Bound (Locked)', color: 'var(--warn)' };
+        return { title: i18nT('sec_title_locked', 'Account security'), detail: i18nT('sec_detail_locked', 'Your payment security is protected. Unlock it when you need to make a payment.'), label: i18nT('sec_label_locked', 'Protected'), color: 'var(--warn)' };
       case 'missing_bound_key':
-        return { title: 'Receive-Only Device — Bound Key Missing', detail: `This account already has a server-bound key (${pubPrefix}) enrolled on another device, browser, or tunnel URL. For security, Air-UPI will NOT overwrite that key automatically. Open your original browser/URL where you registered, or use authorized account recovery / a new account for this device.`, label: 'Receive-Only (Different Device)', color: 'var(--danger)' };
+        return { title: i18nT('sec_title_missing', 'Receive-only device'), detail: i18nT('sec_detail_missing', 'Your payment security is linked to another device. You can still receive money here.'), label: i18nT('sec_label_missing', 'Receive-only'), color: 'var(--danger)' };
       case 'key_mismatch':
-        return { title: 'Signing Key Mismatch (Payments Disabled)', detail: `The local key on this device does not match the server-bound key (${pubPrefix}). Automatic key replacement is blocked. Open the original device/browser or complete authorized recovery.`, label: 'Key Mismatch', color: 'var(--danger)' };
+        return { title: i18nT('sec_title_missing', 'Receive-only device'), detail: 'This device does not match your account security key. Use your original device to send money.', label: 'Mismatch', color: 'var(--danger)' };
       case 'legacy_plaintext':
-        return { title: 'Legacy Key Needs Encryption', detail: 'A legacy plaintext key matching this account was found. Sign out and sign in online once with your account password to encrypt it into IndexedDB.', label: 'Needs Migration', color: 'var(--warn)' };
+        return { title: i18nT('sec_title_locked', 'Account security'), detail: 'Sign out and sign in once while online to upgrade your device security.', label: 'Upgrade needed', color: 'var(--warn)' };
       case 'locked_passphrase_mismatch':
-        return { title: 'Encrypted Key Password Mismatch', detail: `A matching encrypted key (${pubPrefix}) exists on this device, but could not be unlocked with the password entered. Try again or return to the original password used when sealing it.`, label: 'Unlock Failed', color: 'var(--danger)' };
+        return { title: i18nT('sec_title_locked', 'Account security'), detail: 'The password entered did not unlock your payment security. Please try again.', label: 'Protected', color: 'var(--danger)' };
       case 'storage_error':
-        return { title: 'Browser Storage Blocked', detail: signingKeyError || 'Cannot securely save your encrypted signing key in IndexedDB or localStorage. Disable private-mode restrictions and retry.', label: 'Storage Blocked', color: 'var(--danger)' };
+        return { title: i18nT('sec_title_locked', 'Account security'), detail: signingKeyError || 'Browser storage is unavailable. Turn off private-mode restrictions and try again.', label: 'Unavailable', color: 'var(--danger)' };
       case 'enrollment_failed':
-        return { title: 'Device Key Not Yet Enrolled', detail: signingKeyError || 'This account does not have a verified device signing key bound on the server yet. Enter your account password below and click Enroll Device Key.', label: 'Not Enrolled', color: 'var(--danger)' };
+        return { title: i18nT('sec_title_locked', 'Account security'), detail: signingKeyError || 'Enter your account password below to finish enabling payment security on this device.', label: 'Setup needed', color: 'var(--warn)' };
       default:
-        return { title: 'Sign In Required', detail: 'Sign in or register to enable your device signing key.', label: '—', color: 'var(--mu)' };
+        return { title: i18nT('sign_in', 'Sign In'), detail: i18nT('signed_out_prompt', 'Sign in to access your wallet.'), label: '—', color: 'var(--mu)' };
     }
   }
 
@@ -1407,9 +1502,20 @@
 
   function navGo(view) {
     if (view === 'qr') view = 'scan';
-    if (view === 'admin' && (!currentUser || currentUser.role !== 'admin')) {
+    if (view === 'admin' && !isAdminUser()) {
       showBanner('🔒 Access Denied: Administrator role required.', 'danger', 3000);
-      view = 'home';
+      view = defaultViewForRole();
+    }
+    if (view === 'bank' && !isBankOperator()) {
+      showBanner('🔒 Access Denied: Bank operator role required.', 'danger', 3000);
+      view = defaultViewForRole();
+    }
+    if (view === 'merchant' && !isMerchantUser()) {
+      showBanner('🔒 Access Denied: Merchant account required.', 'danger', 3000);
+      view = defaultViewForRole();
+    }
+    if (isNonWalletRole() && ['home', 'send', 'receive', 'scan', 'hist'].includes(view)) {
+      view = defaultViewForRole();
     }
     if (view !== 'home') {
       hideWalletBalance();
@@ -1424,15 +1530,18 @@
     document.querySelectorAll('.v').forEach((s) => s.classList.add('hidden'));
     document.getElementById('v-' + view)?.classList.remove('hidden');
 
+    const mainEl = document.getElementById('mainContent');
+    if (mainEl) mainEl.classList.toggle('wide-mode', view === 'admin' || view === 'bank');
+
+    updateRoleNavigation();
     document.querySelectorAll('#bottomNav button').forEach((b) => {
       b.classList.toggle('on', b.dataset.v === view);
     });
 
-    const navAdmin = document.getElementById('navAdminBtn');
-    if (navAdmin) navAdmin.classList.toggle('hidden', !currentUser || currentUser.role !== 'admin');
-
     if (view === 'hist') renderFullLedger();
     if (view === 'admin') void refreshAdminData();
+    if (view === 'bank') void refreshBankData();
+    if (view === 'merchant') renderMerchantDashboard();
     if (view === 'home') {
       renderHomeActivity();
       void refreshUserBalances();
@@ -1495,23 +1604,16 @@
     const statOut = document.getElementById('statPendingOut');
     const statIn = document.getElementById('statPendingIn');
     const btnToggle = document.getElementById('btnToggleBalance');
+    const masked = '₹ ••••••';
     if (!elBal) return;
-    if (!currentUser) {
-      elBal.textContent = 'Balance Hidden';
-      if (statAvail) statAvail.textContent = '••••••';
-      if (statOut) statOut.textContent = '••••••';
-      if (statIn) statIn.textContent = '••••••';
-      if (btnToggle) btnToggle.textContent = 'View Balance';
-      setText('sendAvailableNotice', 'Available: ••••••');
-      return;
-    }
-    if (!balanceVisible) {
-      elBal.textContent = '••••••';
-      if (statAvail) statAvail.textContent = '••••••';
-      if (statOut) statOut.textContent = '••••••';
-      if (statIn) statIn.textContent = '••••••';
-      if (btnToggle) btnToggle.textContent = 'View Balance';
-      setText('sendAvailableNotice', 'Available: ••••••');
+    if (!currentUser || !balanceVisible) {
+      elBal.textContent = masked;
+      if (statAvail) statAvail.textContent = masked;
+      if (statOut) statOut.textContent = masked;
+      if (statIn) statIn.textContent = masked;
+      if (btnToggle) btnToggle.textContent = i18nT('view_balance', 'View Balance');
+      setText('sendAvailableNotice', `${i18nT('available', 'Available')}: ${masked}`);
+      setText('merchantDashBal', masked);
       return;
     }
     const balStr = '₹' + (currentUser.balance || 0).toLocaleString('en-IN');
@@ -1520,8 +1622,9 @@
     if (statAvail) statAvail.textContent = availStr;
     if (statOut) statOut.textContent = '₹' + (lastRevealedPendingOut || 0).toLocaleString('en-IN');
     if (statIn) statIn.textContent = '₹' + (lastRevealedPendingIn || 0).toLocaleString('en-IN');
-    if (btnToggle) btnToggle.textContent = 'Hide Balance';
-    setText('sendAvailableNotice', `Available: ${availStr}`);
+    if (btnToggle) btnToggle.textContent = i18nT('hide_balance', 'Hide Balance');
+    setText('sendAvailableNotice', `${i18nT('available', 'Available')}: ${availStr}`);
+    setText('merchantDashBal', balStr);
   }
 
   function toggleBalanceVisibility() {
@@ -1545,7 +1648,7 @@
     }
     if (pinRes) {
       pinRes.style.color = 'var(--mu)';
-      pinRes.textContent = 'Enter your 4–6 digit UPI PIN to view your balance.';
+      pinRes.textContent = i18nT('pin_prompt', 'Enter your 4–6 digit UPI PIN to view your balance.');
     }
   }
 
@@ -1554,33 +1657,64 @@
     if (node) node.textContent = String(val);
   }
 
-  function renderSignedOutUI() {
-    setText('topUserName', 'Sign In');
-    document.getElementById('signedOutLandingCard')?.classList.remove('hidden');
-    setText('heroBalance', 'Balance Hidden');
-    setText('heroVpa', 'Not signed in');
-    setText('walletRoleLabel', 'SIMULATED WALLET · ZERO-RF OPTICAL');
-    setText('statAvailableBal', '••••••');
-    setText('statPendingOut', '••••••');
-    setText('statPendingIn', '••••••');
-    setText('btnToggleBalance', 'View Balance');
-    document.getElementById('navAdminBtn')?.classList.add('hidden');
+  function updateHomeSyncStatus() {
+    const elNote = document.getElementById('homeSyncStatus');
+    if (!elNote) return;
+    if (!currentUser || isNonWalletRole()) {
+      elNote.classList.add('hidden');
+      elNote.textContent = '';
+      return;
+    }
+    const lock = getActivePendingPayment();
+    if (!navigator.onLine && lock) {
+      elNote.textContent = `${i18nT('net_offline', 'Offline')} · ${i18nT('active_reservation', 'Active Reservation')}: ₹${(lock.amount || 0).toLocaleString('en-IN')}`;
+      elNote.classList.remove('hidden');
+    } else if (!navigator.onLine) {
+      elNote.textContent = i18nT('net_offline', 'Offline');
+      elNote.classList.remove('hidden');
+    } else if (lock) {
+      elNote.textContent = `${i18nT('active_reservation', 'Active Reservation')}: ₹${(lock.amount || 0).toLocaleString('en-IN')} · ${lock.has_receipt ? i18nT('st_pending_offline', 'Offline — Pending ⏳') : i18nT('st_uploaded', 'Uploaded — Awaiting Bank ⏳')}`;
+      elNote.classList.remove('hidden');
+    } else {
+      elNote.classList.add('hidden');
+      elNote.textContent = '';
+    }
+  }
 
-    setText('profileName', 'Guest (Signed Out)');
-    setText('profileVpa', 'Not signed in');
+  function renderSignedOutUI() {
+    setText('topUserName', i18nT('sign_in', 'Sign In'));
+    document.getElementById('signedOutLandingCard')?.classList.remove('hidden');
+    document.getElementById('homeGreetingWrap')?.classList.add('hidden');
+    document.getElementById('heroVpa')?.classList.add('hidden');
+    setText('heroBalance', '₹ ••••••');
+    setText('walletRoleLabel', i18nT('signed_out_label', 'WALLET'));
+    setText('statAvailableBal', '₹ ••••••');
+    setText('statPendingOut', '₹ ••••••');
+    setText('statPendingIn', '₹ ••••••');
+    setText('btnToggleBalance', i18nT('view_balance', 'View Balance'));
+    document.getElementById('navAdminBtn')?.classList.add('hidden');
+    document.getElementById('navBankBtn')?.classList.add('hidden');
+    document.getElementById('navMerchantBtn')?.classList.add('hidden');
+
+    setText('profileName', 'Guest');
+    setText('profileVpa', '');
     setText('profileRole', 'GUEST');
-    setText('profileBalance', '••••••');
-    setText('profileDeviceId', CURRENT_DEVICE_ID);
+    setText('profileBalance', '₹ ••••••');
+    setText('profileDeviceId', '—');
     setText('profilePubKey', '—');
     setText('profileKeyStatus', '—');
-    setText('profileAvatar', '👤');
+    setText('profileAvatar', 'U');
     document.getElementById('adminAccessBtnWrap')?.classList.add('hidden');
+    document.getElementById('bankAccessBtnWrap')?.classList.add('hidden');
     document.getElementById('profilePinCard')?.classList.add('hidden');
+    document.getElementById('profilePasswordCard')?.classList.add('hidden');
+    document.getElementById('profileMerchantReqCard')?.classList.add('hidden');
     document.getElementById('profileSignOutBtn')?.classList.add('hidden');
-    setText('profileSignInBtn', 'Sign In / Register');
+    setText('profileSignInBtn', i18nT('sign_in', 'Sign In'));
 
-    setText('staticQrVpa', 'Not signed in');
-    setText('staticQrPubPreview', '—');
+    setText('staticQrVpa', '');
+    setText('staticQrPubPreview', '');
+    updateHomeSyncStatus();
     const receiveQrEl = document.getElementById('staticReceiveQr');
     if (receiveQrEl) {
       clearChildren(receiveQrEl);
@@ -1600,7 +1734,7 @@
       );
     }
 
-    setText('sendAvailableNotice', 'Available: ••••••');
+    setText('sendAvailableNotice', `${i18nT('available', 'Available')}: ₹ ••••••`);
     setText('sendResultMsg', '');
     document.getElementById('voucherQrContainer')?.classList.add('hidden');
     renderSendLockState();
@@ -1616,7 +1750,7 @@
     setText('profileName', currentUser.name || currentUser.username);
     setText('profileVpa', currentUser.vpa);
     setText('profileRole', (currentUser.role || 'USER').toUpperCase());
-    setText('profileBalance', balanceVisible ? ('₹' + (getSpendableBalance() || 0).toLocaleString('en-IN')) : '••••••');
+    setText('profileBalance', balanceVisible ? ('₹' + (getSpendableBalance() || 0).toLocaleString('en-IN')) : '₹ ••••••');
     setText('profileDeviceId', CURRENT_DEVICE_ID);
     setText('profilePubKey', (currentUser.pub_key || '').substring(0, 24) + '...');
     const pKeyStatus = document.getElementById('profileKeyStatus');
@@ -1626,26 +1760,77 @@
       pKeyStatus.style.color = kInfo.color;
     }
     setText('profileAvatar', (currentUser.name || currentUser.username)[0].toUpperCase());
-    document.getElementById('adminAccessBtnWrap')?.classList.toggle('hidden', currentUser.role !== 'admin');
-    document.getElementById('profilePinCard')?.classList.toggle('hidden', currentUser.role === 'admin');
+    document.getElementById('adminAccessBtnWrap')?.classList.toggle('hidden', !isAdminUser());
+    document.getElementById('bankAccessBtnWrap')?.classList.toggle('hidden', !isBankOperator());
+    document.getElementById('profilePinCard')?.classList.toggle('hidden', isNonWalletRole());
+    document.getElementById('profilePasswordCard')?.classList.toggle('hidden', !currentUser);
+    document.getElementById('profileMerchantReqCard')?.classList.toggle('hidden', !currentUser || isNonWalletRole() || isMerchantUser());
+    applyThemePref(document.documentElement.dataset.themePref || 'd');
+    if (currentUser && !isNonWalletRole() && !isMerchantUser()) {
+      void refreshMyMerchantRequests();
+    }
+  }
+
+  function renderMerchantDashboard() {
+    if (!currentUser || !isMerchantUser()) return;
+    setText('merchantDashName', currentUser.name || currentUser.username);
+    setText('merchantDashVpa', currentUser.vpa);
+    setText('merchantDashBal', balanceVisible ? ('₹' + (currentUser.balance || 0).toLocaleString('en-IN')) : '₹ ••••••');
+    const incoming = getMergedTransactions().filter((tx) => getTxDirection(tx).isIncoming);
+    let accepted = 0;
+    let receiptReady = 0;
+    let pendingSettle = 0;
+    let settled = 0;
+    for (const tx of incoming) {
+      const st = String(tx.status || tx.syncStatus || '').toLowerCase();
+      if (st === 'settled') settled += 1;
+      else if (tx.receipt) {
+        receiptReady += 1;
+        pendingSettle += 1;
+      } else if (!TERMINAL_STATES.has(st)) {
+        accepted += 1;
+        pendingSettle += 1;
+      }
+    }
+    setText('merchStatAccepted', accepted);
+    setText('merchStatReceipt', receiptReady);
+    setText('merchStatPending', pendingSettle);
+    setText('merchStatSettled', settled);
+    const listEl = document.getElementById('merchantDashIncomingList');
+    if (listEl) {
+      if (incoming.length === 0) {
+        listEl.replaceChildren(el('li', {}, el('small', { className: 'section-sub', text: 'No incoming payments yet. Show your Receive QR or scan a voucher.' })));
+      } else {
+        listEl.replaceChildren(...incoming.slice(0, 8).map((tx) => renderTxRow(tx)));
+      }
+    }
   }
 
   function updateProfileUI() {
     if (!currentUser) {
+      updateRoleNavigation();
       renderSignedOutUI();
       return;
     }
     document.getElementById('signedOutLandingCard')?.classList.add('hidden');
+    document.getElementById('homeGreetingWrap')?.classList.remove('hidden');
+    document.getElementById('heroVpa')?.classList.remove('hidden');
     document.getElementById('profileSignOutBtn')?.classList.remove('hidden');
-    setText('profileSignInBtn', 'Switch Account');
+    setText('profileSignInBtn', i18nT('switch_account', 'Switch Account'));
 
     const storedNonce = parseInt(localStorage.getItem('airupi_nonce_' + (currentUser.username || '')) || '0', 10);
     currentNonce = Math.max(0, storedNonce);
-    setText('topUserName', (currentUser.name || currentUser.username).split(' ')[0]);
+    const firstName = (currentUser.name || currentUser.username).split(' ')[0];
+    setText('topUserName', firstName);
+    setText('homeGreeting', `${i18nT('hello_prefix', 'Hello')}, ${firstName}`);
     setText('heroVpa', currentUser.vpa);
-    setText('heroDeviceId', CURRENT_DEVICE_ID);
-    setText('walletRoleLabel', `${(currentUser.role || 'user').toUpperCase()} WALLET · ZERO-RF OPTICAL`);
-    document.getElementById('navAdminBtn')?.classList.toggle('hidden', currentUser.role !== 'admin');
+    const roleLabel = currentUser.role === 'bank_operator' ? 'SIMULATED BANK OPERATOR'
+      : currentUser.role === 'admin' ? 'ADMIN'
+      : currentUser.role === 'merchant' ? i18nT('merchant_balance', 'MERCHANT BALANCE')
+      : i18nT('wallet_balance', 'WALLET BALANCE');
+    setText('walletRoleLabel', roleLabel);
+    updateRoleNavigation();
+    updateHomeSyncStatus();
 
     const riskBanner = document.getElementById('riskFlagBanner');
     if (riskBanner) {
@@ -1742,6 +1927,8 @@
     setText('loginErrorMsg', '');
     const gen = sessionGeneration;
 
+    const submitBtn = document.getElementById('btnLoginSubmit');
+    if (submitBtn) submitBtn.disabled = true;
     try {
       const res = await apiFetch('/api/auth/login', {
         method: 'POST',
@@ -1753,12 +1940,14 @@
         if (gen !== sessionGeneration) return;
         document.getElementById('loginPassword').value = '';
         await finalizeAuthenticatedUser(data.user, p, data.user.demo_seed || null, data.pending_lock || null, data.csrf_token || null);
-        navGo(currentUser.role === 'admin' ? 'admin' : 'home');
+        navGo(defaultViewForRole(currentUser));
       } else {
         setText('loginErrorMsg', data.error || 'Invalid credentials');
       }
     } catch (_) {
       setText('loginErrorMsg', 'Server unreachable (offline)');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   }
 
@@ -1767,12 +1956,18 @@
     const name = document.getElementById('regName').value.trim();
     const username = document.getElementById('regUsername').value.trim().toLowerCase();
     const password = document.getElementById('regPassword').value.trim();
+    const confirmPwdEl = document.getElementById('regPasswordConfirm');
+    const confirmPwd = confirmPwdEl ? confirmPwdEl.value.trim() : '';
     const upiPinEl = document.getElementById('regUpiPin');
     const upiPin = upiPinEl ? upiPinEl.value.trim() : '';
     setText('regErrorMsg', '');
 
-    if (username === 'admin') {
-      setText('regErrorMsg', 'Username "admin" is reserved');
+    if (['admin', 'root', 'system', 'bank', 'operator'].includes(username)) {
+      setText('regErrorMsg', `Username "${username}" is reserved`);
+      return;
+    }
+    if (confirmPwd && confirmPwd !== password) {
+      setText('regErrorMsg', 'Passwords do not match');
       return;
     }
     if (upiPin && !isValidUpiPinFormat(upiPin)) {
@@ -2883,33 +3078,130 @@
   }
 
   // -------------------------------------------------------------------------
-  // 11. Receive QR & Strict Offline Recipient Verification
+  // 11. Receive QR (Static + Dynamic Amount QR) & Fast Optical Scanner
   // -------------------------------------------------------------------------
+  function stopDynQrCountdown() {
+    if (dynQrExpiryTimer) {
+      clearInterval(dynQrExpiryTimer);
+      dynQrExpiryTimer = null;
+    }
+  }
+
+  function setReceiveQrMode(mode) {
+    receiveQrMode = mode === 'dynamic' ? 'dynamic' : 'static';
+    document.getElementById('qrModeStatic')?.classList.toggle('on', receiveQrMode === 'static');
+    document.getElementById('qrModeDynamic')?.classList.toggle('on', receiveQrMode === 'dynamic');
+    document.getElementById('dynQrPanel')?.classList.toggle('hidden', receiveQrMode !== 'dynamic');
+    if (receiveQrMode === 'static') {
+      stopDynQrCountdown();
+      document.getElementById('dynQrMeta')?.classList.add('hidden');
+    }
+    updateReceiveQrDisplay();
+  }
+
+  function startDynQrCountdown(expSec) {
+    stopDynQrCountdown();
+    const badge = document.getElementById('dynQrExpiryBadge');
+    const qrBox = document.getElementById('staticReceiveQr');
+    const tick = () => {
+      const left = expSec - Math.floor(Date.now() / 1000);
+      if (left <= 0) {
+        if (badge) {
+          badge.textContent = i18nT('expired', 'Expired');
+          badge.style.color = 'var(--danger)';
+          badge.style.borderColor = 'var(--danger-border)';
+        }
+        if (qrBox) qrBox.style.opacity = '0.3';
+        stopDynQrCountdown();
+        return;
+      }
+      if (badge) {
+        badge.textContent = `${i18nT('expires_in', 'Expires in')} ${formatCountdown(left)}`;
+        badge.style.color = left <= 60 ? 'var(--danger)' : 'var(--warn)';
+        badge.style.borderColor = left <= 60 ? 'var(--danger-border)' : 'var(--warn-border)';
+      }
+      if (qrBox) qrBox.style.opacity = '1';
+    };
+    tick();
+    dynQrExpiryTimer = setInterval(tick, 1000);
+  }
+
+  function generateDynamicMerchantQr() {
+    if (!currentUser || !currentUser.vpa) {
+      toggleAccountModal(true);
+      return;
+    }
+    const amtVal = parseInt((document.getElementById('dynQrAmount')?.value || '').trim(), 10);
+    const noteVal = (document.getElementById('dynQrNote')?.value || '').trim().slice(0, 60);
+    if (!Number.isSafeInteger(amtVal) || amtVal < 1 || amtVal > 1000000) {
+      showBanner('Enter a whole rupee amount between 1 and 10,00,000.', 'danger', 2600);
+      return;
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const exp = now + (currentUser.voucher_expiry_seconds || VOUCHER_EXPIRY_SECONDS_DEFAULT);
+    const refArr = crypto.getRandomValues(new Uint8Array(4));
+    const tr = 'REF-' + Array.from(refArr).map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    activeDynamicQr = { amt: amtVal, note: noteVal, tr, exp };
+    receiveQrMode = 'dynamic';
+    document.getElementById('qrModeStatic')?.classList.remove('on');
+    document.getElementById('qrModeDynamic')?.classList.add('on');
+    document.getElementById('dynQrPanel')?.classList.remove('hidden');
+    updateReceiveQrDisplay();
+  }
+
   function updateReceiveQrDisplay() {
     const qrEl = document.getElementById('staticReceiveQr');
     const inList = document.getElementById('receiveIncomingList');
+    const metaEl = document.getElementById('dynQrMeta');
 
     if (!currentUser) {
       renderSignedOutUI();
       return;
     }
     setText('staticQrVpa', currentUser.vpa);
-    setText('staticQrPubPreview', (currentUser.pub_key || '').substring(0, 24) + '...');
+    setText('staticQrPubPreview', '');
 
     if (qrEl) {
       clearChildren(qrEl);
-      const uri = `upi://pay?pa=${encodeURIComponent(currentUser.vpa)}&pn=${encodeURIComponent(currentUser.name)}&cu=INR`;
-      new QRCode(qrEl, { text: uri, width: 196, height: 196, correctLevel: QRCode.CorrectLevel.M });
+      qrEl.style.opacity = '1';
+      let uri = `upi://pay?pa=${encodeURIComponent(currentUser.vpa)}&pn=${encodeURIComponent(currentUser.name || currentUser.username)}&cu=INR`;
+      if (receiveQrMode === 'dynamic' && activeDynamicQr) {
+        uri += `&am=${encodeURIComponent(String(activeDynamicQr.amt))}&tr=${encodeURIComponent(activeDynamicQr.tr)}&exp=${encodeURIComponent(String(activeDynamicQr.exp))}`;
+        if (activeDynamicQr.note) uri += `&tn=${encodeURIComponent(activeDynamicQr.note)}`;
+        if (metaEl) metaEl.classList.remove('hidden');
+        setText('dynQrRef', `${i18nT('order_ref', 'Ref')}: ${activeDynamicQr.tr} · ₹${activeDynamicQr.amt.toLocaleString('en-IN')}`);
+        startDynQrCountdown(activeDynamicQr.exp);
+      } else {
+        stopDynQrCountdown();
+        if (metaEl) metaEl.classList.add('hidden');
+      }
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(qrEl, { text: uri, width: 228, height: 228, correctLevel: QRCode.CorrectLevel.L });
+      }
     }
 
     if (inList) {
       const incomingTxs = getMergedTransactions().filter((tx) => getTxDirection(tx).isIncoming);
       if (incomingTxs.length === 0) {
-        inList.replaceChildren(el('li', {}, el('small', { text: 'No incoming vouchers recorded yet' })));
+        inList.replaceChildren(el('li', {}, el('small', { className: 'section-sub', text: i18nT('no_incoming', 'No incoming payments yet.') })));
       } else {
         inList.replaceChildren(...incomingTxs.slice(0, 6).map((tx) => renderTxRow(tx)));
       }
     }
+  }
+
+  function ensureNativeQrDetector() {
+    if (nativeQrDetector !== null) return nativeQrDetector;
+    try {
+      if (typeof global.BarcodeDetector === 'function') {
+        nativeQrDetector = new global.BarcodeDetector({ formats: ['qr_code'] });
+      } else {
+        nativeQrDetector = false;
+      }
+    } catch (_) {
+      nativeQrDetector = false;
+    }
+    return nativeQrDetector;
   }
 
   async function toggleScanner() {
@@ -2917,57 +3209,124 @@
     const camStatus = document.getElementById('camStatus');
     if (scannerStream) {
       stopScanner();
-    } else {
-      const camGen = sessionGeneration;
-      isScanningLocked = false;
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-        });
-        if (camGen !== sessionGeneration || currentActiveView !== 'scan') {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        scannerStream = stream;
-        const video = document.getElementById('webcamVideo');
-        video.srcObject = scannerStream;
-        if (typeof video.play === 'function') {
-          try { await video.play(); } catch (_) {}
-        }
-        if (btn) btn.textContent = 'STOP CAMERA SCANNER';
-        if (camStatus) {
-          camStatus.textContent = 'SCANNING...';
-          camStatus.style.color = 'var(--ok)';
-        }
-        requestAnimationFrame(scanTick);
-      } catch (_) {
-        if (camStatus && camGen === sessionGeneration) {
-          camStatus.textContent = 'UNAVAILABLE';
-          camStatus.style.color = 'var(--warn)';
-        }
-        if (camGen === sessionGeneration && currentActiveView === 'scan' && !isScanningLocked) {
-          showBanner('Camera access denied or unavailable on this device.', 'danger', 3000);
-        }
+      return;
+    }
+    if (scannerStarting) return;
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      if (camStatus) {
+        camStatus.textContent = i18nT('cam_unavailable', 'UNAVAILABLE');
+        camStatus.style.color = 'var(--warn)';
       }
+      showBanner(i18nT('scan_err_https', 'Camera requires HTTPS or localhost on mobile browsers.'), 'warn', 3500);
+      return;
+    }
+
+    scannerStarting = true;
+    const camGen = sessionGeneration;
+    isScanningLocked = false;
+    lastDecodedText = '';
+    lastDecodedAt = 0;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = i18nT('cam_starting', 'STARTING…');
+    }
+    if (camStatus) {
+      camStatus.textContent = i18nT('cam_starting', 'STARTING…');
+      camStatus.style.color = 'var(--warn)';
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 960 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      });
+      if (camGen !== sessionGeneration || currentActiveView !== 'scan') {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      scannerStream = stream;
+      const video = document.getElementById('webcamVideo');
+      video.srcObject = scannerStream;
+      if (typeof video.play === 'function') {
+        try { await video.play(); } catch (_) {}
+      }
+      if (btn) btn.textContent = i18nT('stop_camera', 'Stop Camera Scanner');
+      if (camStatus) {
+        camStatus.textContent = i18nT('cam_scanning', 'SCANNING…');
+        camStatus.style.color = 'var(--ok)';
+      }
+      lastScanFrameAt = 0;
+      scanFrameCounter = 0;
+      requestAnimationFrame(scanTick);
+    } catch (_) {
+      if (camStatus && camGen === sessionGeneration) {
+        camStatus.textContent = i18nT('cam_unavailable', 'UNAVAILABLE');
+        camStatus.style.color = 'var(--warn)';
+      }
+      if (btn) btn.textContent = i18nT('start_camera', 'Start Camera Scanner');
+      if (camGen === sessionGeneration && currentActiveView === 'scan' && !isScanningLocked) {
+        showBanner(i18nT('scan_err_denied', 'Camera access was denied. Allow camera permission or enter the UPI ID manually.'), 'danger', 3400);
+      }
+    } finally {
+      scannerStarting = false;
+      if (btn) btn.disabled = false;
     }
   }
 
-  function scanTick() {
+  function handleQrPayloadCandidate(rawData) {
+    if (!rawData || isScanningLocked) return;
+    const nowMs = Date.now();
+    if (rawData === lastDecodedText && nowMs - lastDecodedAt < 2500) return;
+    lastDecodedText = rawData;
+    lastDecodedAt = nowMs;
+    void processScannedQr(rawData);
+  }
+
+  function scanTick(rafTs) {
     if (!scannerStream) return;
     const video = document.getElementById('webcamVideo');
-    if (video && video.readyState >= video.HAVE_CURRENT_DATA && video.videoWidth > 0 && !isScanningLocked) {
-      const canvas = document.getElementById('qrCanvas');
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'attemptBoth' });
-      if (code && code.data) void processScannedQr(code.data);
+    const nowMs = typeof rafTs === 'number' ? rafTs : performance.now();
+    if (
+      video &&
+      video.readyState >= video.HAVE_CURRENT_DATA &&
+      video.videoWidth > 0 &&
+      !isScanningLocked &&
+      nowMs - lastScanFrameAt >= 110
+    ) {
+      lastScanFrameAt = nowMs;
+      scanFrameCounter += 1;
+      const detector = ensureNativeQrDetector();
+      if (detector) {
+        detector.detect(video).then((codes) => {
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            handleQrPayloadCandidate(codes[0].rawValue);
+          }
+        }).catch(() => {});
+      } else {
+        const canvas = document.getElementById('qrCanvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        // Center square crop downscaled <= 560px for fast mobile decoding without freezing UI
+        const crop = Math.min(vw, vh);
+        const sx = Math.floor((vw - crop) / 2);
+        const sy = Math.floor((vh - crop) / 2);
+        const target = Math.min(560, crop);
+        if (canvas.width !== target || canvas.height !== target) {
+          canvas.width = target;
+          canvas.height = target;
+        }
+        ctx.drawImage(video, sx, sy, crop, crop, 0, 0, target, target);
+        const imgData = ctx.getImageData(0, 0, target, target);
+        const inv = scanFrameCounter % 3 === 0 ? 'attemptBoth' : 'dontInvert';
+        const code = jsQR(imgData.data, target, target, { inversionAttempts: inv });
+        if (code && code.data) {
+          handleQrPayloadCandidate(code.data);
+        }
+      }
     }
     requestAnimationFrame(scanTick);
   }
@@ -3262,9 +3621,72 @@
       showBanner('⚠ Sign in before scanning QR codes.', 'danger', 2500);
       return;
     }
-    if (currentUser.role === 'admin') {
+    if (currentUser.role === 'admin' || currentUser.role === 'bank_operator') {
       isScanningLocked = true;
-      showBanner('⚠ Admin accounts cannot accept payment vouchers.', 'danger', 2500);
+      showBanner('⚠ Operator accounts cannot accept payment vouchers.', 'danger', 2500);
+      return;
+    }
+
+    // Branch 0: Static or Dynamic Merchant/Payee UPI payment URI (upi://pay?pa=...)
+    const trimmed = String(text || '').trim();
+    if (trimmed.toLowerCase().startsWith('upi://pay?')) {
+      let params;
+      try {
+        params = new URLSearchParams(trimmed.slice(trimmed.indexOf('?') + 1));
+      } catch (_) {
+        isScanningLocked = true;
+        showBanner('⚠ INVALID PAYMENT QR FORMAT', 'danger', 2200);
+        return;
+      }
+      const pa = (params.get('pa') || '').trim();
+      const pn = (params.get('pn') || '').trim().slice(0, 60);
+      const rawAm = (params.get('am') || '').trim();
+      const tr = (params.get('tr') || '').trim().slice(0, 40);
+      const tn = (params.get('tn') || '').trim().slice(0, 60);
+      const rawExp = (params.get('exp') || '').trim();
+      if (!isSafeVpa(pa)) {
+        isScanningLocked = true;
+        showBanner('⚠ INVALID RECIPIENT UPI ID IN QR', 'danger', 2400);
+        return;
+      }
+      if (pa.toLowerCase() === currentUser.vpa.trim().toLowerCase()) {
+        isScanningLocked = true;
+        showBanner('⚠ SELF-PAYMENT QR REJECTED', 'danger', 2400);
+        return;
+      }
+      if (rawExp) {
+        const expNum = Number(rawExp);
+        if (!Number.isSafeInteger(expNum) || expNum < Math.floor(Date.now() / 1000)) {
+          isScanningLocked = true;
+          showBanner('⚠ EXPIRED PAYMENT QR CODE', 'danger', 2600);
+          return;
+        }
+      }
+      let parsedAmt = null;
+      if (rawAm) {
+        const amNum = Number(rawAm);
+        if (!Number.isSafeInteger(amNum) || amNum < 1 || amNum > 1000000) {
+          isScanningLocked = true;
+          showBanner('⚠ INVALID AMOUNT IN PAYMENT QR', 'danger', 2400);
+          return;
+        }
+        parsedAmt = amNum;
+      }
+      // Never auto-execute payment: populate Send Money form for explicit review & PIN authorization
+      isScanningLocked = true;
+      stopScanner();
+      const recipEl = document.getElementById('sendRecipient');
+      if (recipEl) recipEl.value = pa;
+      if (parsedAmt !== null) {
+        const amtEl = document.getElementById('sendAmount');
+        if (amtEl) amtEl.value = String(parsedAmt);
+      }
+      const noteEl = document.getElementById('sendNote');
+      if (noteEl) noteEl.value = [tn, tr ? `Ref:${tr}` : ''].filter(Boolean).join(' · ');
+      navGo('send');
+      onSendInputChanged('payee');
+      if (navigator.onLine) void verifyMerchantUpiId(true);
+      showBanner(`✓ Loaded ${pn ? pn + ' (' + pa + ')' : pa}${parsedAmt ? ' · ₹' + parsedAmt : ''} — review and enter UPI PIN to pay.`, 'ok', 3500);
       return;
     }
 
@@ -3517,28 +3939,28 @@
   function makeStatusPill(status) {
     const st = String(status || 'pending').toLowerCase();
     const styles = {
-      conflict: { text: 'Rejected — Conflict ⚠', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      double_spend: { text: 'Rejected — Conflict ⚠', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      expired: { text: 'Expired ⏱', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      cancelled: { text: 'Cancelled ✕', color: 'var(--mu)', borderColor: 'var(--ln)', background: 'rgba(148, 163, 184, 0.12)' },
-      failed_insufficient_funds: { text: 'Rejected — Insufficient Funds ✕', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      rejected: { text: 'Rejected ✕', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      rejected_insufficient_funds: { text: 'Rejected — Insufficient Funds ✕', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      rejected_superseded: { text: 'Rejected (Superseded) ✕', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      settled: { text: 'Bank Settled ✓', color: 'var(--ok)', borderColor: 'var(--ok)', background: 'rgba(52, 211, 153, 0.12)', fontWeight: '800' },
-      reconciled: { text: 'Uploaded — Awaiting Bank ⏳', color: 'var(--ac)', borderColor: 'var(--ac)', background: 'rgba(99, 102, 241, 0.12)' },
-      'verified offline': { text: 'Offline — Pending ⏳', color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
-      receipt_issued: { text: 'Offline — Pending ⏳', color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
-      pending_settlement: { text: 'Offline — Pending ⏳', color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
-      awaiting_payer: { text: 'Uploaded — Awaiting Bank ⏳', color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
-      missing_payer: { text: 'Uploaded — Awaiting Bank ⏳', color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
-      awaiting_recipient: { text: 'Uploaded — Awaiting Bank ⏳', color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
+      conflict: { text: i18nT('st_conflict', 'Conflict ⚠'), color: 'var(--danger)', borderColor: 'var(--danger-border)', background: 'var(--danger-soft)' },
+      double_spend: { text: i18nT('st_conflict', 'Conflict ⚠'), color: 'var(--danger)', borderColor: 'var(--danger-border)', background: 'var(--danger-soft)' },
+      expired: { text: i18nT('st_expired', 'Expired ⏱'), color: 'var(--danger)', borderColor: 'var(--danger-border)', background: 'var(--danger-soft)' },
+      cancelled: { text: i18nT('st_cancelled', 'Cancelled ✕'), color: 'var(--mu)', borderColor: 'var(--ln)', background: 'var(--bg-sec)' },
+      failed_insufficient_funds: { text: i18nT('st_insufficient', 'Insufficient Funds ✕'), color: 'var(--danger)', borderColor: 'var(--danger-border)', background: 'var(--danger-soft)' },
+      rejected: { text: i18nT('st_rejected', 'Rejected ✕'), color: 'var(--danger)', borderColor: 'var(--danger-border)', background: 'var(--danger-soft)' },
+      rejected_insufficient_funds: { text: i18nT('st_insufficient', 'Insufficient Funds ✕'), color: 'var(--danger)', borderColor: 'var(--danger-border)', background: 'var(--danger-soft)' },
+      rejected_superseded: { text: i18nT('st_rejected', 'Rejected ✕'), color: 'var(--danger)', borderColor: 'var(--danger-border)', background: 'var(--danger-soft)' },
+      settled: { text: i18nT('st_settled', 'Bank Settled ✓'), color: 'var(--ok)', borderColor: 'var(--ok-border)', background: 'var(--ok-soft)', fontWeight: '700' },
+      reconciled: { text: i18nT('st_uploaded', 'Uploaded — Awaiting Bank ⏳'), color: 'var(--accent-text)', borderColor: 'var(--accent-border)', background: 'var(--accent-soft)' },
+      'verified offline': { text: i18nT('st_pending_offline', 'Offline — Pending ⏳'), color: 'var(--warn)', borderColor: 'var(--warn-border)', background: 'var(--warn-soft)' },
+      receipt_issued: { text: i18nT('st_pending_offline', 'Offline — Pending ⏳'), color: 'var(--warn)', borderColor: 'var(--warn-border)', background: 'var(--warn-soft)' },
+      pending_settlement: { text: i18nT('st_pending_offline', 'Offline — Pending ⏳'), color: 'var(--warn)', borderColor: 'var(--warn-border)', background: 'var(--warn-soft)' },
+      awaiting_payer: { text: i18nT('st_uploaded', 'Uploaded — Awaiting Bank ⏳'), color: 'var(--warn)', borderColor: 'var(--warn-border)', background: 'var(--warn-soft)' },
+      missing_payer: { text: i18nT('st_uploaded', 'Uploaded — Awaiting Bank ⏳'), color: 'var(--warn)', borderColor: 'var(--warn-border)', background: 'var(--warn-soft)' },
+      awaiting_recipient: { text: i18nT('st_uploaded', 'Uploaded — Awaiting Bank ⏳'), color: 'var(--warn)', borderColor: 'var(--warn-border)', background: 'var(--warn-soft)' },
     };
     const cfg = styles[st] || {
-      text: 'Offline — Pending ⏳',
+      text: i18nT('st_pending_offline', 'Offline — Pending ⏳'),
       color: 'var(--warn)',
-      borderColor: 'var(--warn)',
-      background: 'rgba(245, 158, 11, 0.12)',
+      borderColor: 'var(--warn-border)',
+      background: 'var(--warn-soft)',
     };
     return el('span', {
       className: 'pill btn-sm',
@@ -3550,6 +3972,33 @@
         ...(cfg.fontWeight ? { fontWeight: cfg.fontWeight } : {}),
       },
     });
+  }
+
+  function openTxDetailModal(tx) {
+    const body = document.getElementById('txDetailBody');
+    if (!body || !tx) return;
+    const rows = [
+      ['Transaction ID', tx.tx_id || txIdentity(tx)],
+      ['Version', tx.v === '2' ? 'v2 (expiring reservation + signed receipt)' : 'v1 (legacy dual-sync)'],
+      ['Payer', tx.payer || '--'],
+      ['Payee', tx.payee || '--'],
+      ['Amount', '₹' + Number(tx.amt || tx.amount || 0).toLocaleString('en-IN')],
+      ['Nonce', '#' + (tx.n || tx.nonce || '--')],
+      ['Created', new Date((tx.t || tx.timestamp || 0) * 1000).toLocaleString()],
+      ['Expiry', tx.exp ? new Date(tx.exp * 1000).toLocaleString() : '—'],
+      ['Status', String(tx.status || tx.syncStatus || 'pending').toUpperCase()],
+      ['State', tx.state || '—'],
+      ['Merchant Receipt', tx.receipt || tx.has_receipt ? 'Verified / Attached ✓' : 'Not yet received'],
+      ['Settled By', tx.settled_by_role || '—'],
+      ['Reason / Note', tx.failure_reason || tx.reason || tx.release_reason || '—'],
+    ];
+    body.replaceChildren(...rows.map(([k, v]) =>
+      el('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '10px', borderBottom: '1px solid var(--border)', paddingBottom: '6px' } }, [
+        el('span', { className: 'section-sub', text: k, style: { flexShrink: '0' } }),
+        el('b', { text: String(v), style: { textAlign: 'right', maxWidth: '65%' } }),
+      ])
+    ));
+    document.getElementById('txDetailModal')?.classList.remove('hidden');
   }
 
   function renderTxRow(tx) {
@@ -3570,7 +4019,15 @@
     const amt = (tx.amt || tx.amount || 0).toLocaleString('en-IN');
     const ts = new Date((tx.t || tx.timestamp || Date.now() / 1000) * 1000).toLocaleTimeString();
     const stLower = String(tx.status || tx.syncStatus || 'pending').toLowerCase();
-    const actionNodes = [];
+    const actionNodes = [
+      el('button', {
+        type: 'button',
+        className: 'pill btn-sm',
+        text: 'Details',
+        style: { marginTop: '4px', marginRight: '4px', fontSize: '10px', cursor: 'pointer' },
+        onClick: () => openTxDetailModal(tx),
+      }),
+    ];
     if (isIncoming && tx.v === '2' && tx.receipt) {
       actionNodes.push(el('button', {
         type: 'button',
@@ -3592,7 +4049,7 @@
         type: 'button',
         className: 'pill btn-sm',
         text: 'Scan Voucher QR',
-        style: { marginTop: '4px', color: 'var(--ac)', borderColor: 'var(--ac)', fontSize: '10px', cursor: 'pointer' },
+        style: { marginTop: '4px', color: 'var(--accent-text)', borderColor: 'var(--accent-border)', fontSize: '10px', cursor: 'pointer' },
         onClick: () => {
           isScanningLocked = false;
           navGo('scan');
@@ -3617,7 +4074,8 @@
         el('b', { className: 'mono', text: `${sign}₹${amt}`, style: { color, fontSize: '15px' } }),
         el('br'),
         makeStatusPill(tx.status || tx.syncStatus || 'pending'),
-        ...(actionNodes.length ? [el('br'), ...actionNodes] : []),
+        el('br'),
+        ...actionNodes,
       ]),
     ]);
   }
@@ -3704,7 +4162,9 @@
     document.getElementById('hfAll')?.classList.toggle('on', f === 'a');
     document.getElementById('hfSent')?.classList.toggle('on', f === 's');
     document.getElementById('hfRecv')?.classList.toggle('on', f === 'r');
+    document.getElementById('hfPending')?.classList.toggle('on', f === 'pending');
     document.getElementById('hfSettled')?.classList.toggle('on', f === 'settled');
+    document.getElementById('hfIssues')?.classList.toggle('on', f === 'issues');
     renderFullLedger();
   }
 
@@ -3718,10 +4178,27 @@
     let all = getMergedTransactions();
     if (histFilter === 's') all = all.filter((x) => getTxDirection(x).isOutgoing);
     if (histFilter === 'r') all = all.filter((x) => getTxDirection(x).isIncoming);
-    if (histFilter === 'settled') all = all.filter((x) => (x.status || x.syncStatus || '').toLowerCase() === 'settled');
+    if (histFilter === 'pending') all = all.filter((x) => !TERMINAL_STATES.has(String(x.status || x.syncStatus || '').toLowerCase()));
+    if (histFilter === 'settled') all = all.filter((x) => String(x.status || x.syncStatus || '').toLowerCase() === 'settled');
+    if (histFilter === 'issues') {
+      all = all.filter((x) => {
+        const st = String(x.status || x.syncStatus || '').toLowerCase();
+        return TERMINAL_STATES.has(st) && st !== 'settled';
+      });
+    }
+    const q = histSearchQuery.trim().toLowerCase();
+    if (q) {
+      all = all.filter((x) =>
+        String(x.payer || '').toLowerCase().includes(q) ||
+        String(x.payee || '').toLowerCase().includes(q) ||
+        String(x.tx_id || '').toLowerCase().includes(q) ||
+        String(x.status || x.syncStatus || '').toLowerCase().includes(q) ||
+        String(x.n || x.nonce || '').includes(q)
+      );
+    }
 
     if (all.length === 0) {
-      listEl.replaceChildren(el('li', {}, el('small', { text: 'No records matching filter' })));
+      listEl.replaceChildren(el('li', {}, el('small', { className: 'section-sub', text: 'No records matching filter' })));
       return;
     }
     listEl.replaceChildren(...all.map((tx) => renderTxRow(tx)));
@@ -3974,59 +4451,324 @@
     if (!badge) return;
     badge.replaceChildren(
       document.createTextNode('● '),
-      el('span', { className: 'net-text', text: isOnline ? 'Online' : 'Offline' })
+      el('span', { className: 'net-text', text: isOnline ? i18nT('net_online', 'Online') : i18nT('net_offline', 'Offline') })
     );
     badge.style.color = isOnline ? 'var(--ok)' : 'var(--danger)';
-    badge.style.borderColor = isOnline ? 'var(--ok)' : 'var(--danger)';
+    badge.style.borderColor = isOnline ? 'var(--ok-border)' : 'var(--danger-border)';
+    updateHomeSyncStatus();
   }
 
   // -------------------------------------------------------------------------
-  // 14. Admin Console Engine (Safe DOM Construction)
+  // 14. Admin Console, Bank Operator Console & Account Settings Engines
   // -------------------------------------------------------------------------
+  async function handleChangePassword() {
+    if (!currentUser) return;
+    const curEl = document.getElementById('chgPwdCurrent');
+    const newEl = document.getElementById('chgPwdNew');
+    const confEl = document.getElementById('chgPwdConfirm');
+    const msgEl = document.getElementById('chgPwdMsg');
+    const btn = document.getElementById('btnChangePassword');
+    const current_password = curEl ? curEl.value.trim() : '';
+    const new_password = newEl ? newEl.value.trim() : '';
+    const confirm = confEl ? confEl.value.trim() : '';
+    if (curEl) curEl.value = '';
+    if (newEl) newEl.value = '';
+    if (confEl) confEl.value = '';
+    if (!current_password || new_password.length < 6) {
+      if (msgEl) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'Enter current password and a new password (min 6 chars).'; }
+      return;
+    }
+    if (new_password !== confirm) {
+      if (msgEl) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'New passwords do not match.'; }
+      return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+      // If a local signing key envelope exists, verify & re-seal it safely with the new password
+      let newEnvelope = null;
+      let oldEnvelope = null;
+      if (!isNonWalletRole()) {
+        oldEnvelope = await loadKeyEnvelope(currentUser.username);
+        if (oldEnvelope) {
+          let pair = null;
+          try {
+            const unsealed = await unsealSeedEnvelope(oldEnvelope, current_password, currentUser.pub_key);
+            pair = unsealed.pair;
+            const seed = new Uint8Array(pair.secretKey.slice(0, 32));
+            try {
+              newEnvelope = await sealSeedEnvelope(currentUser.username, currentUser.pub_key, seed, new_password);
+            } finally {
+              seed.fill(0);
+            }
+          } catch (_) {
+            if (msgEl) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'Current password could not unlock this device signing key.'; }
+            return;
+          } finally {
+            if (pair && pair.secretKey) pair.secretKey.fill(0);
+          }
+        }
+      }
+      const res = await apiFetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current_password, new_password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (msgEl) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = data.error || 'Password change failed.'; }
+        return;
+      }
+      if (newEnvelope) {
+        await storeKeyEnvelope(newEnvelope);
+        const reUnsealed = await unsealSeedEnvelope(newEnvelope, new_password, currentUser.pub_key);
+        sessionAesKey = reUnsealed.aesKey;
+        reUnsealed.pair.secretKey.fill(0);
+      }
+      if (msgEl) { msgEl.style.color = 'var(--ok)'; msgEl.textContent = '✓ Password updated' + (newEnvelope ? ' & local signing key re-encrypted.' : '.'); }
+    } catch (_) {
+      if (msgEl) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'Server unreachable (offline).'; }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function refreshMyMerchantRequests() {
+    if (!currentUser || isNonWalletRole() || isMerchantUser()) return;
+    const msgEl = document.getElementById('mreqMsg');
+    try {
+      const res = await fetch('/api/merchant/request/me', { signal: sessionAbortController.signal });
+      if (!res.ok) return;
+      const data = await res.json();
+      const latest = (data.requests || [])[0];
+      if (latest && msgEl && !msgEl.textContent) {
+        msgEl.style.color = latest.status === 'pending' ? 'var(--warn)' : latest.status === 'approved' ? 'var(--ok)' : 'var(--danger)';
+        msgEl.textContent = `Latest request (${latest.business_name}): ${String(latest.status || '').toUpperCase()}`;
+      }
+    } catch (_) {}
+  }
+
+  async function handleSubmitMerchantRequest() {
+    if (!currentUser) return;
+    const bizEl = document.getElementById('mreqBizName');
+    const rsnEl = document.getElementById('mreqReason');
+    const msgEl = document.getElementById('mreqMsg');
+    const btn = document.getElementById('btnSubmitMerchantReq');
+    const business_name = bizEl ? bizEl.value.trim() : '';
+    const reason = rsnEl ? rsnEl.value.trim() : '';
+    if (business_name.length < 2) {
+      if (msgEl) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'Enter a valid business name (min 2 chars).'; }
+      return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+      const res = await apiFetch('/api/merchant/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ business_name, reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (bizEl) bizEl.value = '';
+        if (rsnEl) rsnEl.value = '';
+        if (msgEl) { msgEl.style.color = 'var(--ok)'; msgEl.textContent = '✓ Request submitted for admin approval.'; }
+      } else if (msgEl) {
+        msgEl.style.color = 'var(--danger)';
+        msgEl.textContent = data.error || 'Could not submit request.';
+      }
+    } catch (_) {
+      if (msgEl) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = 'Server unreachable (offline).'; }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function switchAdminTab(tab) {
+    activeAdminTab = tab;
+    document.querySelectorAll('[data-admin-tab]').forEach((b) => b.classList.toggle('on', b.dataset.adminTab === tab));
+    ['overview', 'users', 'merchants', 'txs', 'security', 'settings'].forEach((t) => {
+      document.getElementById('adminTab-' + t)?.classList.toggle('hidden', t !== tab);
+    });
+  }
+
+  async function adminActionPost(url, payload, okMsg) {
+    try {
+      const res = await apiFetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showBanner(`⚠ ${data.error || 'Action failed'}`, 'danger', 3200);
+        return false;
+      }
+      showBanner(`✓ ${okMsg}`, 'ok', 2600);
+      await refreshAdminData();
+      return true;
+    } catch (_) {
+      showBanner('⚠ Network error performing admin action.', 'danger', 3000);
+      return false;
+    }
+  }
+
   async function refreshAdminData() {
-    if (!currentUser || currentUser.role !== 'admin') return;
+    if (!isAdminUser()) return;
     const gen = sessionGeneration;
     const signal = sessionAbortController.signal;
+    const txQ = (document.getElementById('adminTxSearch')?.value || '').trim();
+    const txSt = (document.getElementById('adminTxStatusFilter')?.value || 'all').trim();
     try {
-      const [uRes, aRes, rRes] = await Promise.all([
+      const [ovRes, uRes, mrRes, txRes, aRes, rRes] = await Promise.all([
+        fetch('/api/admin/overview', { signal }),
         fetch('/api/admin/users', { signal }),
+        fetch('/api/admin/merchant-requests', { signal }),
+        fetch(`/api/admin/transactions?status=${encodeURIComponent(txSt)}&q=${encodeURIComponent(txQ)}`, { signal }),
         fetch('/api/admin/audit', { signal }),
         fetch('/api/reconciliation', { signal }),
       ]);
-      if (gen !== sessionGeneration || !currentUser || currentUser.role !== 'admin') return;
+      if (gen !== sessionGeneration || !isAdminUser()) return;
+
+      if (ovRes.ok) {
+        const ov = await ovRes.json();
+        const m = ov.metrics || {};
+        setText('adminCountUsers', m.total_users ?? '--');
+        setText('adminCountCustomers', m.customers ?? '--');
+        setText('adminCountMerchants', m.merchants ?? '--');
+        setText('adminCountOperators', m.bank_operators ?? '--');
+        setText('adminCountSettled', m.settled ?? '--');
+        setText('adminCountPending', m.pending ?? '--');
+        setText('adminCountFailed', m.failed ?? '--');
+        setText('adminCountConflicts', m.conflicts ?? '--');
+        setText('adminCountFlagged', m.flagged_users ?? '--');
+        setText('adminCountMReq', m.pending_merchant_requests ?? '--');
+
+        const recentTbody = document.querySelector('#adminRecentAuditTable tbody');
+        if (recentTbody) {
+          recentTbody.replaceChildren(...(ov.recent_audit || []).map((l) =>
+            el('tr', { className: 'mono' }, [
+              el('td', {}, el('small', { text: new Date((l.timestamp || 0) * 1000).toLocaleTimeString() })),
+              el('td', {}, el('b', { text: l.action })),
+              el('td', { text: l.username || 'System' }),
+              el('td', {}, el('small', { text: l.details })),
+            ])
+          ));
+        }
+
+        const healthGrid = document.getElementById('adminHealthGrid');
+        if (healthGrid && ov.health) {
+          const h = ov.health;
+          const entries = [
+            ['Database', `${h.database} (${h.journal_mode})`],
+            ['Demo Mode', h.demo_mode ? 'ENABLED' : 'DISABLED'],
+            ['Legacy v1 Vouchers', h.legacy_v1_allowed ? 'ALLOWED (demo/compat)' : 'BLOCKED (production)'],
+            ['Voucher Expiry', `${h.voucher_expiry_seconds}s`],
+            ['Settlement Grace', `${h.settlement_grace_seconds}s`],
+            ['Per-Voucher Cap', `₹${Number(h.per_voucher_cap || 0).toLocaleString('en-IN')}`],
+            ['24h Offline Limit', `₹${Number(h.offline_limit || 0).toLocaleString('en-IN')}`],
+          ];
+          healthGrid.replaceChildren(...entries.map(([k, v]) =>
+            el('div', { className: 'cd-soft', style: { display: 'flex', justifyContent: 'space-between', gap: '8px' } }, [
+              el('span', { className: 'section-sub', text: k }),
+              el('b', { text: v }),
+            ])
+          ));
+        }
+      }
 
       const uTbody = document.querySelector('#adminUsersTable tbody');
       if (uRes.ok && uTbody) {
         const uData = await uRes.json();
         setText('adminCountUsers', uData.users.length);
-        const rows = uData.users.map((u) =>
-          el('tr', { className: 'mono' }, [
+        const rows = uData.users.map((u) => {
+          const isSelf = u.id === currentUser.id || u.role === 'admin';
+          const suspended = u.account_status && u.account_status !== 'active';
+          const roleSel = el('select', { attrs: { 'aria-label': `Role for ${u.username}` }, style: { padding: '4px 6px', fontSize: '11px', width: 'auto' } }, [
+            el('option', { attrs: { value: 'user', ...(CUSTOMER_ROLE_OPT(u.role) ? { selected: 'selected' } : {}) }, text: 'user' }),
+            el('option', { attrs: { value: 'merchant', ...(u.role === 'merchant' ? { selected: 'selected' } : {}) }, text: 'merchant' }),
+            el('option', { attrs: { value: 'bank_operator', ...(u.role === 'bank_operator' ? { selected: 'selected' } : {}) }, text: 'bank_operator' }),
+          ]);
+          roleSel.addEventListener('change', () => {
+            void adminActionPost(`/api/admin/users/${u.id}/role`, { role: roleSel.value }, `Updated ${u.username} role to ${roleSel.value}`);
+          });
+          const statusBtn = el('button', {
+            type: 'button',
+            className: 'pill btn-sm',
+            text: suspended ? 'Reactivate' : 'Suspend',
+            style: { color: suspended ? 'var(--ok)' : 'var(--danger)', borderColor: suspended ? 'var(--ok-border)' : 'var(--danger-border)' },
+            onClick: () => void adminActionPost(`/api/admin/users/${u.id}/status`, { account_status: suspended ? 'active' : 'suspended' }, `${suspended ? 'Reactivated' : 'Suspended'} ${u.username}`),
+          });
+          const flagBtn = el('button', {
+            type: 'button',
+            className: 'pill btn-sm',
+            text: u.is_flagged ? 'Clear Flag' : 'Flag',
+            onClick: () => void adminActionPost(`/api/admin/users/${u.id}/flag`, { is_flagged: !u.is_flagged, reason: u.is_flagged ? '' : 'Flagged by administrator' }, `Updated risk flag for ${u.username}`),
+          });
+          return el('tr', { className: 'mono' }, [
             el('td', {}, [el('b', { text: u.username }), el('br'), el('small', { text: u.name })]),
-            el('td', {}, el('span', { className: 'pill btn-sm', text: u.role })),
+            el('td', {}, isSelf ? el('span', { className: 'pill role-badge', text: u.role }) : roleSel),
             el('td', { text: u.vpa }),
             el('td', {}, el('b', { text: '₹' + (u.balance || 0).toLocaleString('en-IN') })),
-            el('td', {}, el('small', { text: String(u.pub_key || '').substring(0, 16) + '...' })),
-            el('td', {}, u.is_flagged
-              ? el('span', { className: 'pill btn-sm', text: 'FLAGGED', style: { color: 'var(--danger)', borderColor: 'var(--danger)' } })
-              : el('small', { text: 'OK', style: { color: 'var(--ok)' } })),
-          ])
-        );
+            el('td', {}, el('small', { text: String(u.pub_key || '').substring(0, 14) + '...' })),
+            el('td', {}, [
+              u.is_flagged
+                ? el('span', { className: 'pill btn-sm', text: 'FLAGGED', style: { color: 'var(--danger)', borderColor: 'var(--danger-border)' } })
+                : el('span', { className: 'pill btn-sm', text: 'OK', style: { color: 'var(--ok)', borderColor: 'var(--ok-border)' } }),
+              el('span', { className: 'pill btn-sm', text: suspended ? 'SUSPENDED' : 'ACTIVE', style: { marginLeft: '4px', color: suspended ? 'var(--danger)' : 'var(--muted)' } }),
+            ]),
+            el('td', {}, el('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } }, isSelf ? [flagBtn] : [statusBtn, flagBtn])),
+          ]);
+        });
         uTbody.replaceChildren(...rows);
-      } else if (uRes.status === 403 && uTbody) {
-        uTbody.replaceChildren(
-          el('tr', {}, el('td', {
-            attrs: { colspan: '6' },
-            text: '🔒 Admin role required.',
-            style: { color: 'var(--warn)', textAlign: 'center' },
-          }))
-        );
+      }
+
+      const mrTbody = document.querySelector('#adminMerchantReqTable tbody');
+      if (mrRes.ok && mrTbody) {
+        const mrData = await mrRes.json();
+        const reqs = mrData.requests || [];
+        if (reqs.length === 0) {
+          mrTbody.replaceChildren(el('tr', {}, el('td', { attrs: { colspan: '5' }, text: 'No merchant upgrade requests yet.' })));
+        } else {
+          mrTbody.replaceChildren(...reqs.map((r) =>
+            el('tr', { className: 'mono' }, [
+              el('td', {}, [el('b', { text: r.username }), el('br'), el('small', { text: r.vpa })]),
+              el('td', { text: r.business_name }),
+              el('td', {}, el('small', { text: r.reason || '—' })),
+              el('td', {}, el('span', { className: 'pill btn-sm', text: String(r.status || '').toUpperCase() })),
+              el('td', {}, r.status === 'pending'
+                ? el('div', { style: { display: 'flex', gap: '4px' } }, [
+                    el('button', { type: 'button', className: 'pill btn-sm', text: 'Approve', style: { color: 'var(--ok)', borderColor: 'var(--ok-border)' }, onClick: () => void adminActionPost(`/api/admin/merchant-requests/${r.id}/review`, { decision: 'approved' }, `Approved ${r.username} as merchant`) }),
+                    el('button', { type: 'button', className: 'pill btn-sm', text: 'Reject', style: { color: 'var(--danger)', borderColor: 'var(--danger-border)' }, onClick: () => void adminActionPost(`/api/admin/merchant-requests/${r.id}/review`, { decision: 'rejected' }, `Rejected merchant request for ${r.username}`) }),
+                  ])
+                : el('small', { className: 'section-sub', text: 'Reviewed' })),
+            ])
+          ));
+        }
+      }
+
+      const txTbody = document.querySelector('#adminTxTable tbody');
+      if (txRes.ok && txTbody) {
+        const txData = await txRes.json();
+        const items = txData.transactions || [];
+        if (items.length === 0) {
+          txTbody.replaceChildren(el('tr', {}, el('td', { attrs: { colspan: '6' }, text: 'No matching transactions.' })));
+        } else {
+          txTbody.replaceChildren(...items.map((t) =>
+            el('tr', { className: 'mono' }, [
+              el('td', { text: t.payer_vpa }),
+              el('td', { text: t.payee_vpa }),
+              el('td', {}, el('b', { text: '₹' + Number(t.amount_rupees || 0).toLocaleString('en-IN') })),
+              el('td', {}, el('span', { className: 'pill btn-sm', text: String(t.status || '').toUpperCase() })),
+              el('td', { text: t.settled_by_role || 'dual' }),
+              el('td', {}, el('small', { text: String(t.tx_id || '—').substring(0, 14) + '...' })),
+            ])
+          ));
+        }
       }
 
       const rTbody = document.querySelector('#adminReconTable tbody');
       if (rRes.ok && rTbody) {
         const rData = await rRes.json();
         const results = rData.results || [];
-        setText('adminCountConflicts', results.filter((r) => r.status === 'conflict').length);
         setText('adminCountPayer', results.filter((r) => r.status !== 'missing_payer').length);
         setText('adminCountMerchant', results.filter((r) => r.status !== 'missing_merchant').length);
         const rows = results.map((r) => {
@@ -4034,8 +4776,8 @@
           return el('tr', { className: 'mono' }, [
             el('td', {}, el('small', { text: String(r.identity || '').substring(0, 20) + '...' })),
             el('td', {}, el('b', { text: String(r.status || '').toUpperCase(), style: { color: stColor } })),
-            el('td', { text: r.status === 'missing_payer' ? '❌' : '✓ Observed' }),
-            el('td', { text: r.status === 'missing_merchant' ? '❌' : '✓ Observed' }),
+            el('td', { text: r.status === 'missing_payer' ? 'Missing' : '✓ Observed' }),
+            el('td', { text: r.status === 'missing_merchant' ? 'Missing' : '✓ Observed' }),
           ]);
         });
         rTbody.replaceChildren(...rows);
@@ -4056,6 +4798,145 @@
       }
     } catch (_) {}
   }
+  function CUSTOMER_ROLE_OPT(role) {
+    return role === 'user' || role === 'sender' || role === 'receiver';
+  }
+
+  function switchBankTab(tab) {
+    activeBankTab = tab;
+    document.querySelectorAll('[data-bank-tab]').forEach((b) => b.classList.toggle('on', b.dataset.bankTab === tab));
+    ['overview', 'queue', 'txs', 'recon', 'audit'].forEach((t) => {
+      document.getElementById('bankTab-' + t)?.classList.toggle('hidden', t !== tab);
+    });
+  }
+
+  async function handleBankProcessQueue() {
+    if (!isBankOperator()) return;
+    const btn = document.getElementById('btnBankProcessQueue');
+    const msgEl = document.getElementById('bankActionMsg');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await apiFetch('/api/bank/settlement/process', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (msgEl) {
+        msgEl.style.color = res.ok ? 'var(--ok)' : 'var(--danger)';
+        msgEl.textContent = res.ok ? `✓ ${data.message || 'Settlement queue processed.'}` : `⚠ ${data.error || 'Failed to process queue.'}`;
+      }
+      if (res.ok) await refreshBankData();
+    } catch (_) {
+      if (msgEl) { msgEl.style.color = 'var(--danger)'; msgEl.textContent = '⚠ Server unreachable (offline).'; }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function refreshBankData() {
+    if (!isBankOperator()) return;
+    const gen = sessionGeneration;
+    const signal = sessionAbortController.signal;
+    const txQ = (document.getElementById('bankTxSearch')?.value || '').trim();
+    const txSt = (document.getElementById('bankTxFilter')?.value || 'all').trim();
+    try {
+      const [ovRes, stRes, recRes, audRes] = await Promise.all([
+        fetch('/api/bank/overview', { signal }),
+        fetch(`/api/bank/settlements?status=${encodeURIComponent(txSt)}&q=${encodeURIComponent(txQ)}`, { signal }),
+        fetch('/api/bank/reconciliation', { signal }),
+        fetch('/api/bank/audit', { signal }),
+      ]);
+      if (gen !== sessionGeneration || !isBankOperator()) return;
+
+      if (ovRes.ok) {
+        const ov = await ovRes.json();
+        const m = ov.metrics || {};
+        setText('bankOperatorIdentity', `${ov.operator?.name || currentUser.name} (${ov.operator?.vpa || currentUser.vpa}) · ${ov.bank_name}`);
+        setText('bankCountSettled', m.settled ?? '--');
+        setText('bankVolSettled', '₹' + Number(m.settled_volume || 0).toLocaleString('en-IN'));
+        setText('bankCountPending', m.pending_locks ?? '--');
+        setText('bankVolPending', '₹' + Number(m.pending_volume || 0).toLocaleString('en-IN'));
+        setText('bankCountFailed', m.failed ?? '--');
+        setText('bankCountConflicts', m.conflicts ?? '--');
+        const rt = document.querySelector('#bankRecentTable tbody');
+        if (rt) {
+          const rows = (ov.recent_settlements || []).map((s) =>
+            el('tr', { className: 'mono' }, [
+              el('td', { text: s.payer_vpa }),
+              el('td', { text: s.payee_vpa }),
+              el('td', {}, el('b', { text: '₹' + Number(s.amount_rupees || 0).toLocaleString('en-IN') })),
+              el('td', {}, el('span', { className: 'pill btn-sm', text: String(s.status || '').toUpperCase() })),
+              el('td', { text: s.settled_by_role || 'dual' }),
+            ])
+          );
+          rt.replaceChildren(...(rows.length ? rows : [el('tr', {}, el('td', { attrs: { colspan: '5' }, text: 'No settlements recorded yet.' }))]));
+        }
+      }
+
+      if (stRes.ok) {
+        const sData = await stRes.json();
+        const qt = document.querySelector('#bankQueueTable tbody');
+        if (qt) {
+          const pq = sData.pending_queue || [];
+          qt.replaceChildren(...(pq.length ? pq.map((p) =>
+            el('tr', { className: 'mono' }, [
+              el('td', { text: p.payer_vpa }),
+              el('td', { text: p.payee_vpa }),
+              el('td', {}, el('b', { text: '₹' + Number(p.amount_rupees || 0).toLocaleString('en-IN') })),
+              el('td', {}, el('span', { className: 'pill btn-sm', text: String(p.status || 'PENDING').toUpperCase() })),
+              el('td', { text: p.has_receipt ? '✓ Signed' : 'Awaiting' }),
+              el('td', {}, el('small', { text: String(p.tx_id || '—').substring(0, 14) + '...' })),
+            ])
+          ) : [el('tr', {}, el('td', { attrs: { colspan: '6' }, text: 'No pending reservations in queue.' }))]));
+        }
+        const tt = document.querySelector('#bankTxTable tbody');
+        if (tt) {
+          const items = sData.settlements || [];
+          tt.replaceChildren(...(items.length ? items.map((t) =>
+            el('tr', { className: 'mono' }, [
+              el('td', { text: t.payer_vpa }),
+              el('td', { text: t.payee_vpa }),
+              el('td', {}, el('b', { text: '₹' + Number(t.amount_rupees || 0).toLocaleString('en-IN') })),
+              el('td', {}, el('span', { className: 'pill btn-sm', text: String(t.status || '').toUpperCase() })),
+              el('td', { text: t.settled_by_role || 'dual' }),
+              el('td', {}, el('small', { text: String(t.tx_id || '—').substring(0, 14) + '...' })),
+            ])
+          ) : [el('tr', {}, el('td', { attrs: { colspan: '6' }, text: 'No matching settlements.' }))]));
+        }
+      }
+
+      if (recRes.ok) {
+        const rec = await recRes.json();
+        const rtb = document.querySelector('#bankReconTable tbody');
+        if (rtb) {
+          const rows = rec.results || [];
+          rtb.replaceChildren(...(rows.length ? rows.map((r) =>
+            el('tr', { className: 'mono' }, [
+              el('td', {}, el('small', { text: r.identity })),
+              el('td', { text: r.payer_vpa }),
+              el('td', { text: r.payee_vpa }),
+              el('td', { text: '₹' + Number(r.amount || 0).toLocaleString('en-IN') }),
+              el('td', {}, el('span', { className: 'pill btn-sm', text: String(r.reconciliation_status || '').toUpperCase() })),
+              el('td', {}, el('span', { className: 'pill btn-sm', text: String(r.settlement_status || '').toUpperCase() })),
+            ])
+          ) : [el('tr', {}, el('td', { attrs: { colspan: '6' }, text: 'No observations yet.' }))]));
+        }
+      }
+
+      if (audRes.ok) {
+        const ad = await audRes.json();
+        const atb = document.querySelector('#bankAuditTable tbody');
+        if (atb) {
+          const logs = ad.audit_logs || [];
+          atb.replaceChildren(...(logs.length ? logs.map((l) =>
+            el('tr', { className: 'mono' }, [
+              el('td', {}, el('small', { text: new Date((l.timestamp || 0) * 1000).toLocaleTimeString() })),
+              el('td', {}, el('b', { text: l.action })),
+              el('td', { text: l.username || 'System' }),
+              el('td', {}, el('small', { text: l.details })),
+            ])
+          ) : [el('tr', {}, el('td', { attrs: { colspan: '4' }, text: 'No bank audit events yet.' }))]));
+        }
+      }
+    } catch (_) {}
+  }
 
   // -------------------------------------------------------------------------
   // 15. DOM Event Binding & App Initialization (Zero Inline Handlers)
@@ -4063,9 +4944,24 @@
   function bindEvents() {
     document.getElementById('userPill')?.addEventListener('click', () => toggleAccountModal(true));
     document.getElementById('themePill')?.addEventListener('click', () => {
-      const next = document.documentElement.dataset.t === 'd' ? 'l' : 'd';
-      document.documentElement.dataset.t = next;
-      localStorage.setItem('airupi_theme', next);
+      const cur = document.documentElement.dataset.themePref || 's';
+      const next = cur === 'l' ? 'd' : cur === 'd' ? 's' : 'l';
+      applyThemePref(next);
+    });
+    document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => applyThemePref(btn.dataset.themeChoice));
+    });
+    document.querySelectorAll('[data-lang-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => applyLang(btn.dataset.langChoice));
+    });
+    document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = document.getElementById(btn.dataset.togglePwd);
+        if (!target) return;
+        const show = target.type === 'password';
+        target.type = show ? 'text' : 'password';
+        btn.textContent = show ? 'Hide' : 'Show';
+      });
     });
 
     document.getElementById('landingSignInBtn')?.addEventListener('click', () => {
@@ -4078,9 +4974,29 @@
     });
     document.getElementById('btnToggleBalance')?.addEventListener('click', toggleBalanceVisibility);
     document.getElementById('btnViewAllHist')?.addEventListener('click', () => navGo('hist'));
-    document.querySelectorAll('.qa button[data-go]').forEach((btn) => {
-      btn.addEventListener('click', () => navGo(btn.dataset.go));
+    document.querySelectorAll('button[data-go]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!currentUser && (btn.dataset.go === 'send' || btn.dataset.go === 'receive')) {
+          toggleAccountModal(true);
+          switchAuthTab('login');
+          return;
+        }
+        navGo(btn.dataset.go);
+      });
     });
+    document.getElementById('btnSendScanQr')?.addEventListener('click', () => {
+      isScanningLocked = false;
+      navGo('scan');
+      if (!scannerStream) void toggleScanner();
+    });
+    document.getElementById('btnScanManualFallback')?.addEventListener('click', () => {
+      stopScanner();
+      navGo('send');
+      document.getElementById('sendRecipient')?.focus();
+    });
+    document.getElementById('qrModeStatic')?.addEventListener('click', () => setReceiveQrMode('static'));
+    document.getElementById('qrModeDynamic')?.addEventListener('click', () => setReceiveQrMode('dynamic'));
+    document.getElementById('btnGenerateDynQr')?.addEventListener('click', generateDynamicMerchantQr);
 
     document.getElementById('pinBalanceForm')?.addEventListener('submit', (e) => void handlePinBalanceCheck(e));
     document.getElementById('btnRetryEnrollKey')?.addEventListener('click', () => void handleRetryEnrollKey());
@@ -4091,7 +5007,24 @@
       navGo('scan');
     });
     document.getElementById('btnSaveUpiPin')?.addEventListener('click', () => void handleSetUpiPin());
+    document.getElementById('btnChangePassword')?.addEventListener('click', () => void handleChangePassword());
+    document.getElementById('btnSubmitMerchantReq')?.addEventListener('click', () => void handleSubmitMerchantRequest());
     document.getElementById('btnUnlockSignReceipt')?.addEventListener('click', () => void handleUnlockSignReceipt());
+    document.getElementById('btnMerchShowReceive')?.addEventListener('click', () => navGo('receive'));
+    document.getElementById('btnMerchScanVoucher')?.addEventListener('click', () => {
+      isScanningLocked = false;
+      navGo('scan');
+      if (!scannerStream) void toggleScanner();
+    });
+    document.getElementById('btnMerchViewHistory')?.addEventListener('click', () => navGo('hist'));
+    document.getElementById('btnMerchRefresh')?.addEventListener('click', () => {
+      void recoverPendingTransactions();
+      renderMerchantDashboard();
+    });
+    document.getElementById('btnMerchantCheckBal')?.addEventListener('click', () => {
+      navGo('home');
+      toggleBalanceVisibility();
+    });
     document.getElementById('sendForm')?.addEventListener('submit', handleMintPayment);
     document.querySelectorAll('#recipientPillContainer button[data-vpa]').forEach((btn) => {
       btn.addEventListener('click', () => setSendRecipient(btn.dataset.vpa));
@@ -4119,12 +5052,42 @@
     document.getElementById('hfAll')?.addEventListener('click', () => setHistFilter('a'));
     document.getElementById('hfSent')?.addEventListener('click', () => setHistFilter('s'));
     document.getElementById('hfRecv')?.addEventListener('click', () => setHistFilter('r'));
+    document.getElementById('hfPending')?.addEventListener('click', () => setHistFilter('pending'));
     document.getElementById('hfSettled')?.addEventListener('click', () => setHistFilter('settled'));
+    document.getElementById('hfIssues')?.addEventListener('click', () => setHistFilter('issues'));
+    document.getElementById('histSearch')?.addEventListener('input', (e) => {
+      histSearchQuery = String(e.target.value || '');
+      renderFullLedger();
+    });
 
     document.getElementById('btnOpenAdminFromProfile')?.addEventListener('click', () => navGo('admin'));
+    document.getElementById('btnOpenBankFromProfile')?.addEventListener('click', () => navGo('bank'));
     document.getElementById('profileSignInBtn')?.addEventListener('click', () => toggleAccountModal(true));
     document.getElementById('profileSignOutBtn')?.addEventListener('click', () => void handleSignOut());
     document.getElementById('btnAdminRefresh')?.addEventListener('click', () => void refreshAdminData());
+    document.getElementById('btnBankRefresh')?.addEventListener('click', () => void refreshBankData());
+    document.getElementById('btnBankProcessQueue')?.addEventListener('click', () => void handleBankProcessQueue());
+    document.querySelectorAll('[data-admin-tab]').forEach((b) => {
+      b.addEventListener('click', () => switchAdminTab(b.dataset.adminTab));
+    });
+    document.querySelectorAll('[data-bank-tab]').forEach((b) => {
+      b.addEventListener('click', () => switchBankTab(b.dataset.bankTab));
+    });
+    document.getElementById('adminTxSearch')?.addEventListener('input', () => void refreshAdminData());
+    document.getElementById('adminTxStatusFilter')?.addEventListener('change', () => void refreshAdminData());
+    document.getElementById('bankTxSearch')?.addEventListener('input', () => void refreshBankData());
+    document.getElementById('bankTxFilter')?.addEventListener('change', () => void refreshBankData());
+    document.getElementById('closeTxDetailBtn')?.addEventListener('click', () => document.getElementById('txDetailModal')?.classList.add('hidden'));
+    document.getElementById('txDetailCloseFooterBtn')?.addEventListener('click', () => document.getElementById('txDetailModal')?.classList.add('hidden'));
+    document.getElementById('txDetailModal')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) document.getElementById('txDetailModal')?.classList.add('hidden');
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      document.getElementById('accountModal')?.classList.add('hidden');
+      document.getElementById('txDetailModal')?.classList.add('hidden');
+      if (!document.getElementById('successModal')?.classList.contains('hidden')) dismissSuccessAndResume();
+    });
 
     document.querySelectorAll('#bottomNav button[data-v]').forEach((btn) => {
       btn.addEventListener('click', () => navGo(btn.dataset.v));
@@ -4147,8 +5110,19 @@
   }
 
   async function init() {
-    const savedTheme = localStorage.getItem('airupi_theme') || 'd';
-    document.documentElement.dataset.t = savedTheme;
+    const savedPref = localStorage.getItem('airupi_theme_pref') || localStorage.getItem('airupi_theme') || 'd';
+    applyThemePref(savedPref);
+    if (global.AirI18n && typeof global.AirI18n.applyDom === 'function') {
+      global.AirI18n.applyDom();
+    }
+    try {
+      const mql = global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)');
+      if (mql && typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', () => {
+          if ((document.documentElement.dataset.themePref || 's') === 's') applyThemePref('s');
+        });
+      }
+    } catch (_) {}
 
     bindEvents();
     if (currentUser) {
@@ -4157,25 +5131,28 @@
     }
     updateProfileUI();
     renderHomeActivity();
+    if (currentUser && isMerchantUser()) renderMerchantDashboard();
     updateNetworkBadge(navigator.onLine);
     await checkAuthSession();
     if (currentUser) await refreshSigningKeyStateFromStorage();
+    if (currentUser && isNonWalletRole()) navGo(defaultViewForRole(currentUser));
     global.__airupiReady = true;
-    if (currentUser && navigator.onLine) {
+    if (currentUser && navigator.onLine && !isNonWalletRole()) {
       void recoverPendingTransactions();
     }
 
     global.addEventListener('online', () => {
       updateNetworkBadge(true);
-      void recoverPendingTransactions();
+      if (currentUser && !isNonWalletRole()) void recoverPendingTransactions();
     });
     global.addEventListener('offline', () => updateNetworkBadge(false));
 
     setInterval(() => {
-      if (navigator.onLine && currentUser) {
+      if (navigator.onLine && currentUser && !isNonWalletRole()) {
         void triggerAutoSync('payer');
         void triggerAutoSync('merchant');
         void refreshUserBalances();
+        if (currentActiveView === 'merchant') renderMerchantDashboard();
       }
     }, 5000);
 
@@ -4199,6 +5176,11 @@
     recoverPendingTransactions,
     setHistFilter,
     refreshAdminData,
+    refreshBankData,
+    applyThemePref,
+    applyLang,
+    setReceiveQrMode,
+    generateDynamicMerchantQr,
     refreshUserBalances,
     triggerAutoSync,
     processScannedQr,

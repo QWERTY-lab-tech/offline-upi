@@ -1,947 +1,731 @@
 <!doctype html>
-<html lang="en" data-t="d">
+<html lang="en" data-t="d" data-theme-pref="d">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <meta name="theme-color" content="#4f46e5">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080808">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-  <title>Air UPI · Zero-RF Optical Payments</title>
+  <title>Air-UPI · Offline Optical Payments</title>
 
-  <!-- Cryptographic, Optical & QR Libraries (Local PWA Bundle) -->
+  <!-- External scripts preserve strict script-src 'self' CSP -->
+  <script src="/static/js/theme-init.js"></script>
+  <script src="/static/js/i18n.js"></script>
   <script src="/static/js/nacl-fast.min.js"></script>
   <script src="/static/js/jsQR.min.js"></script>
   <script src="/static/js/qrcode.min.js"></script>
 
-  <!-- Typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&family=DM+Sans:wght@500;700&family=Red+Hat+Mono:wght@500;600&display=swap">
-
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-    [hidden], .hidden { display: none !important; }
-    
-    :root {
-      --fd: "Plus Jakarta Sans", system-ui, sans-serif;
-      --fb: "DM Sans", system-ui, sans-serif;
-      --fm: "Red Hat Mono", ui-monospace, monospace;
-      --bg: #f3f5fb;
-      --cd: rgba(255, 255, 255, 0.82);
-      --tx: #0f172a;
-      --mu: #617089;
-      --ln: rgba(227, 232, 242, 0.85);
-      --ac: #4f46e5;
-      --ab: #ffffff;
-      --ok: #047857;
-      --danger: #e11d48;
-      --danger-bg: rgba(225, 29, 72, 0.1);
-      --warn: #d97706;
-      --r: 20px;
-    }
-
-    [data-t="d"] {
-      --bg: #090d1a;
-      --cd: rgba(18, 25, 48, 0.78);
-      --tx: #e8ecf8;
-      --mu: #8b95b3;
-      --ln: rgba(255, 255, 255, 0.12);
-      --ac: #6366f1;
-      --ab: #ffffff;
-      --ok: #34d399;
-      --danger: #f43f5e;
-      --danger-bg: rgba(244, 63, 94, 0.16);
-      --warn: #fbbf24;
-    }
-
-    body {
-      font: 14px/1.5 var(--fb);
-      background: radial-gradient(65% 55% at 10% 5%, rgba(99, 102, 241, 0.22), transparent),
-                  radial-gradient(55% 50% at 90% 15%, rgba(14, 165, 233, 0.18), transparent),
-                  radial-gradient(60% 60% at 50% 95%, rgba(236, 72, 153, 0.15), transparent),
-                  var(--bg);
-      background-attachment: fixed;
-      color: var(--tx);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-    }
-
-    button, input, select { font: inherit; color: inherit; }
-    button { cursor: pointer; border: 0; background: none; }
-    :focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
-    .mono { font-family: var(--fm); }
-
-    header {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 14px 20px;
-      max-width: 820px;
-      width: 100%;
-      margin: 0 auto;
-    }
-    .brand {
-      font-family: var(--fd);
-      font-size: 19px;
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      margin-right: auto;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .brand span { color: var(--ac); }
-    .brand small {
-      font-size: 10px;
-      font-weight: 700;
-      color: var(--mu);
-      background: var(--cd);
-      border: 1px solid var(--ln);
-      padding: 2px 6px;
-      border-radius: 99px;
-      letter-spacing: 0.05em;
-    }
-
-    .pill {
-      border: 1px solid var(--ln);
-      border-radius: 99px;
-      padding: 5px 12px;
-      font-size: 12px;
-      font-weight: 700;
-      background: var(--cd);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .pill.btn-sm { padding: 3px 9px; font-size: 11px; }
-
-    .user-pill-btn {
-      border: 1px solid var(--ln);
-      border-radius: 99px;
-      padding: 5px 14px;
-      font-size: 12px;
-      font-weight: 700;
-      background: var(--cd);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      transition: all 0.2s;
-    }
-    .user-pill-btn:hover { border-color: var(--ac); }
-
-    main {
-      flex: 1;
-      max-width: 820px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 8px 16px 90px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    .v { display: flex; flex-direction: column; gap: 16px; }
-
-    .cd {
-      background: var(--cd);
-      border: 1px solid var(--ln);
-      border-radius: var(--r);
-      padding: 18px 20px;
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.15);
-      position: relative;
-    }
-
-    .hero {
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(14, 165, 233, 0.08) 100%), var(--cd);
-      border-color: rgba(99, 102, 241, 0.28);
-    }
-    .hero small {
-      font-family: var(--fm);
-      font-size: 11px;
-      letter-spacing: 0.08em;
-      color: var(--mu);
-      font-weight: 600;
-      display: block;
-      margin-bottom: 4px;
-    }
-    .hero .bal {
-      font-size: 36px;
-      font-weight: 800;
-      letter-spacing: -0.04em;
-      line-height: 1.1;
-      color: var(--tx);
-    }
-    .hero .badge {
-      display: inline-block;
-      font-size: 11px;
-      background: rgba(99, 102, 241, 0.18);
-      color: var(--ac);
-      border-radius: 6px;
-      padding: 2px 7px;
-      font-weight: 700;
-    }
-
-    .btn-hero {
-      background: var(--cd);
-      border: 1px solid var(--ln);
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--mu);
-    }
-
-    .qa {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
-    }
-    .qa button {
-      background: var(--cd);
-      border: 1px solid var(--ln);
-      border-radius: 16px;
-      padding: 14px 8px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-      font-size: 11px;
-      font-weight: 700;
-      transition: all 0.2s;
-    }
-    .qa button:hover { border-color: var(--ac); transform: translateY(-2px); }
-    .qa button i { font-size: 18px; font-style: normal; }
-
-    .seg {
-      display: flex;
-      background: var(--cd);
-      border: 1px solid var(--ln);
-      border-radius: 12px;
-      padding: 3px;
-      gap: 4px;
-    }
-    .seg button {
-      flex: 1;
-      padding: 7px;
-      font-size: 12px;
-      font-weight: 700;
-      border-radius: 9px;
-      color: var(--mu);
-      transition: all 0.15s;
-    }
-    .seg button.on {
-      background: var(--ac);
-      color: var(--ab);
-      box-shadow: 0 4px 12px -2px var(--ac);
-    }
-
-    label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--mu); }
-    input {
-      background: rgba(0, 0, 0, 0.04);
-      border: 1px solid var(--ln);
-      border-radius: 12px;
-      padding: 12px 14px;
-      color: var(--tx);
-      font-size: 14px;
-      width: 100%;
-    }
-    [data-t="d"] input { background: rgba(0, 0, 0, 0.25); }
-    input:focus { border-color: var(--ac); }
-
-    .btn {
-      background: var(--ac);
-      color: var(--ab);
-      border-radius: 14px;
-      padding: 14px 18px;
-      font-weight: 800;
-      font-size: 14px;
-      letter-spacing: -0.01em;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 8px;
-      box-shadow: 0 10px 20px -6px var(--ac);
-      transition: all 0.2s;
-    }
-    .btn:hover { opacity: 0.95; }
-    .btn:active { transform: scale(0.98); }
-    .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
-
-    .btn-sub {
-      background: var(--cd);
-      border: 1px solid var(--ln);
-      border-radius: 12px;
-      padding: 10px 14px;
-      font-weight: 700;
-      font-size: 12px;
-    }
-
-    /* Scanner Viewport */
-    .scan-box {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 1;
-      max-width: 320px;
-      margin: 0 auto;
-      border-radius: 20px;
-      overflow: hidden;
-      background: #000;
-      border: 2px solid var(--ln);
-    }
-    #webcamVideo { width: 100%; height: 100%; object-fit: cover; }
-    .scan-line {
-      position: absolute;
-      top: 0; left: 0; right: 0; height: 3px;
-      background: var(--ok);
-      box-shadow: 0 0 12px var(--ok);
-      animation: scanSweep 2s ease-in-out infinite alternate;
-    }
-    @keyframes scanSweep {
-      0% { top: 10%; }
-      100% { top: 90%; }
-    }
-    .crosshair-overlay {
-      position: absolute; inset: 24px;
-      border: 2px dashed rgba(255, 255, 255, 0.4);
-      border-radius: 14px;
-      pointer-events: none;
-    }
-
-    /* Lists */
-    ul { list-style: none; display: flex; flex-direction: column; gap: 8px; }
-    li.tx-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 10px 12px;
-      border-radius: 12px;
-      background: rgba(0, 0, 0, 0.02);
-      border: 1px solid var(--ln);
-    }
-    [data-t="d"] li.tx-row { background: rgba(255, 255, 255, 0.03); }
-
-    /* Floating Bottom Nav */
-    #bottomNav {
-      position: fixed;
-      bottom: 12px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: calc(100% - 24px);
-      max-width: 500px;
-      display: flex;
-      justify-content: space-around;
-      align-items: center;
-      background: var(--cd);
-      border: 1px solid var(--ln);
-      border-radius: 99px;
-      padding: 6px 8px;
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      box-shadow: 0 14px 35px -10px rgba(0, 0, 0, 0.25);
-      z-index: 50;
-    }
-    nav button {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--mu);
-      padding: 6px 10px;
-      border-radius: 99px;
-      transition: all 0.15s;
-    }
-    nav button.on {
-      color: var(--ac);
-      background: rgba(99, 102, 241, 0.14);
-    }
-    nav button.fab {
-      background: var(--ac);
-      color: var(--ab);
-      border-radius: 50%;
-      width: 48px;
-      height: 48px;
-      padding: 0;
-      display: grid;
-      place-items: center;
-      margin-top: -20px;
-      box-shadow: 0 10px 20px -6px var(--ac);
-    }
-
-    /* Modals */
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.72);
-      backdrop-filter: blur(6px);
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      padding: 16px;
-      z-index: 100;
-    }
-    .modal-card {
-      width: 100%;
-      max-width: 420px;
-      background: var(--cd);
-      border: 1px solid var(--ln);
-      border-radius: 20px;
-      padding: 22px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
-      backdrop-filter: blur(25px);
-      -webkit-backdrop-filter: blur(25px);
-    }
-
-    /* Tables & Admin */
-    .table-wrap { overflow-x: auto; max-width: 100%; border-radius: 12px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--ln); }
-    th { font-size: 11px; color: var(--mu); text-transform: uppercase; font-family: var(--fm); }
-
-    .banner-alert {
-      padding: 10px 14px;
-      border-radius: 10px;
-      font-size: 12px;
-      font-weight: 700;
-      text-align: center;
-      word-break: break-word;
-    }
-
-    #qrcode-display canvas, #qrcode-display img, #staticReceiveQr canvas, #staticReceiveQr img {
-      max-width: 100% !important;
-      height: auto !important;
-      display: block;
-      margin: 0 auto;
-    }
-
-    @media (max-width: 480px) {
-      header {
-        padding: 10px 12px;
-        gap: 6px;
-      }
-      .brand {
-        font-size: 16px;
-        gap: 4px;
-      }
-      .brand small {
-        display: none;
-      }
-      .pill, .user-pill-btn {
-        padding: 4px 8px;
-        font-size: 11px;
-      }
-      .user-pill-btn {
-        max-width: 120px;
-      }
-      #topUserName {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        max-width: 75px;
-        display: inline-block;
-        vertical-align: bottom;
-      }
-      main {
-        padding: 8px 12px 85px;
-      }
-      .cd {
-        padding: 14px 14px;
-      }
-      .hero .bal {
-        font-size: 30px;
-      }
-    }
-
-    @media (max-width: 360px) {
-      header {
-        padding: 8px 8px;
-        gap: 4px;
-      }
-      .brand {
-        font-size: 15px;
-      }
-      .pill {
-        padding: 4px 6px;
-        font-size: 10.5px;
-      }
-      #netPill .net-text {
-        display: none;
-      }
-      .user-pill-btn {
-        max-width: 95px;
-        padding: 4px 5px;
-        font-size: 10.5px;
-      }
-      #topUserName {
-        max-width: 58px;
-      }
-      main {
-        padding: 6px 8px 80px;
-        gap: 12px;
-      }
-      .cd {
-        padding: 12px 10px;
-      }
-      .hero .bal {
-        font-size: 26px;
-      }
-      .qa {
-        gap: 6px;
-      }
-      .qa button {
-        padding: 10px 2px;
-        font-size: 9.5px;
-      }
-      .btn {
-        padding: 12px 10px;
-        font-size: 12.5px;
-        letter-spacing: 0;
-      }
-      #bottomNav {
-        width: calc(100% - 12px);
-        padding: 4px 4px;
-        bottom: 8px;
-      }
-      nav button {
-        padding: 4px 5px;
-        font-size: 9.5px;
-      }
-      nav button.fab {
-        width: 40px;
-        height: 40px;
-        margin-top: -14px;
-      }
-      .modal-card {
-        padding: 16px 12px;
-        border-radius: 16px;
-      }
-    }
-  </style>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&family=Red+Hat+Mono:wght@500;600&display=swap">
+  <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
 
-  <!-- Top Header Bar -->
-  <header>
-    <div class="brand">Air<span>UPI</span> <small>ZERO-RF</small></div>
-    <button class="pill" id="netPill">● <span class="net-text">Online</span></button>
-    <button class="user-pill-btn" id="userPill">👤 <span id="topUserName">Sign In</span></button>
-    <button class="pill" id="themePill" aria-label="Toggle Theme">◐</button>
+  <!-- Header -->
+  <header class="app-header">
+    <div class="app-header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span>Air<span class="accent">UPI</span></span>
+      </div>
+      <button class="pill" id="netPill" type="button" aria-label="Network status">● <span class="net-text">Online</span></button>
+      <button class="user-pill-btn" id="userPill" type="button" aria-label="Account"><span id="topUserName" data-i18n="sign_in">Sign In</span></button>
+      <button class="pill" id="themePill" type="button" aria-label="Cycle theme" title="Cycle theme">🌙</button>
+    </div>
   </header>
 
-  <!-- Reusable Dynamic Alert Banner -->
-  <div style="max-width: 820px; margin: 0 auto; width: 100%; padding: 0 10px;">
-    <div id="verdictBanner" class="banner-alert mono hidden"></div>
+  <div class="app-banner-slot">
+    <div id="verdictBanner" class="banner-alert mono hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <main>
-    <!-- ================================================================= -->
-    <!-- VIEW: HOME (WALLET DASHBOARD) -->
-    <!-- ================================================================= -->
-    <section class="v" id="v-home">
-      <!-- Signed-out landing card (displayed when guest / signed out) -->
-      <div id="signedOutLandingCard" class="cd hidden" style="text-align: center; padding: 18px 14px; margin-bottom: 12px; border: 1px dashed var(--ac); background: rgba(99, 102, 241, 0.05);">
-        <h3 style="margin-bottom: 6px; font-size: 16px;">Welcome to Air-UPI</h3>
-        <p style="color: var(--mu); font-size: 12.5px; margin-bottom: 14px; line-height: 1.4;">Zero-RF simulated offline UPI payments with cryptographic Ed25519 signatures. Sign in or create an account to begin transacting.</p>
-        <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
-          <button type="button" class="btn btn-sm" id="landingSignInBtn" style="padding: 8px 18px;">Sign In</button>
-          <button type="button" class="btn-sub btn-sm" id="landingRegisterBtn" style="padding: 8px 18px;">Create Account</button>
-        </div>
-      </div>
+  <div class="app-shell">
+    <!-- Bottom Navigation: EXACTLY 3 items for customers (Home, History, Profile) -->
+    <nav id="bottomNav" aria-label="Primary navigation">
+      <button class="on" type="button" data-v="home" data-roles="guest,customer"><i>⌂</i><span data-i18n="nav_home">Home</span></button>
+      <button type="button" data-v="merchant" id="navMerchantBtn" class="hidden" data-roles="merchant"><i>▣</i><span data-i18n="nav_dashboard">Dashboard</span></button>
+      <button type="button" data-v="hist" id="navHistBtn" data-roles="guest,customer,merchant"><i>≡</i><span data-i18n="nav_history">History</span></button>
+      <button type="button" data-v="admin" id="navAdminBtn" class="hidden" data-roles="admin"><i>⚙</i><span data-i18n="nav_admin">Admin</span></button>
+      <button type="button" data-v="bank" id="navBankBtn" class="hidden" data-roles="bank_operator"><i>▤</i><span data-i18n="nav_bank">Bank</span></button>
+      <button type="button" data-v="profile" id="navProfileBtn" data-roles="guest,customer,merchant,admin,bank_operator"><i>○</i><span data-i18n="nav_profile">Profile</span></button>
+    </nav>
 
-      <div class="cd hero">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap;">
-          <div style="min-width: 0; flex: 1;">
-            <small id="walletRoleLabel" style="word-break: break-word;">SIMULATED WALLET · ZERO-RF OPTICAL</small>
-            <h1 class="bal mono" id="heroBalance" style="word-break: break-all;">₹0</h1>
+    <main id="mainContent">
+      <!-- ================================================================= -->
+      <!-- VIEW: CUSTOMER HOME (Ultra-minimal: Greeting, Balance, Send, Receive) -->
+      <!-- ================================================================= -->
+      <section class="v" id="v-home">
+        <div id="signedOutLandingCard" class="welcome-hero hidden">
+          <h3 data-i18n="welcome_title">Air-UPI</h3>
+          <p data-i18n="welcome_sub">Simple offline QR payments. Sign in to send or receive money securely.</p>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button type="button" class="btn" id="landingSignInBtn" style="min-width: 132px;" data-i18n="sign_in">Sign In</button>
+            <button type="button" class="btn-sub" id="landingRegisterBtn" style="min-width: 132px;" data-i18n="create_account">Create Account</button>
           </div>
-          <button class="btn-hero" id="btnToggleBalance" type="button" style="flex-shrink: 0;">Hide / Show</button>
         </div>
-        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;">
-          <span class="badge mono" id="heroVpa" style="word-break: break-all; max-width: 100%;">Not signed in</span>
-          <span class="badge mono" id="heroDeviceId">DEV-INIT</span>
+
+        <div id="homeGreetingWrap" class="hidden">
+          <h2 id="homeGreeting" class="home-greeting">Hello</h2>
         </div>
-      </div>
 
-      <!-- Working Balance Breakdown -->
-      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;">
-        <div class="cd" style="padding: 10px 4px; text-align: center; min-width: 0;">
-          <small style="color: var(--mu); font-size: 9.5px; display: block; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">AVAILABLE</small>
-          <b class="mono" id="statAvailableBal" style="color: var(--ok); font-size: 13px; display: block; overflow: hidden; text-overflow: ellipsis;">₹0</b>
-        </div>
-        <div class="cd" style="padding: 10px 4px; text-align: center; min-width: 0;">
-          <small style="color: var(--mu); font-size: 9.5px; display: block; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">PENDING OUT</small>
-          <b class="mono" id="statPendingOut" style="color: var(--warn); font-size: 13px; display: block; overflow: hidden; text-overflow: ellipsis;">₹0</b>
-        </div>
-        <div class="cd" style="padding: 10px 4px; text-align: center; min-width: 0;">
-          <small style="color: var(--mu); font-size: 9.5px; display: block; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">PENDING IN</small>
-          <b class="mono" id="statPendingIn" style="color: var(--ac); font-size: 13px; display: block; overflow: hidden; text-overflow: ellipsis;">₹0</b>
-        </div>
-      </div>
+        <div id="riskFlagBanner" class="banner-alert mono hidden" style="background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border);" role="alert"></div>
 
-      <!-- Quick Action Shortcuts -->
-      <div class="qa">
-        <button type="button" data-go="send"><i>➤</i>Send</button>
-        <button type="button" data-go="receive"><i>📥</i>Receive</button>
-        <button type="button" data-go="scan"><i>📷</i>Scan QR</button>
-        <button type="button" data-go="hist"><i>≡</i>History</button>
-      </div>
-
-      <!-- Recent Activity -->
-      <div class="cd">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-          <h2>Recent Activity</h2>
-          <button type="button" id="btnViewAllHist" style="color: var(--ac); font-size: 13px; font-weight: 700;">View All →</button>
-        </div>
-        <ul id="homeTxList">
-          <li><small>No transactions recorded yet</small></li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- ================================================================= -->
-    <!-- VIEW: SEND MONEY (MINT OFFLINE VOUCHER) -->
-    <!-- ================================================================= -->
-    <section class="v hidden" id="v-send">
-      <h2>Send Money</h2>
-
-      <div id="sendPendingLockBanner" class="cd hidden" style="border: 1px solid var(--warn); background: rgba(245, 158, 11, 0.12); margin-bottom: 12px;">
-        <div style="font-weight: 800; color: var(--warn); font-size: 13px; margin-bottom: 4px;">🔒 SINGLE-PENDING-PAYMENT LOCK ACTIVE</div>
-        <p id="sendPendingLockDetails" class="mono" style="font-size: 11.5px; color: var(--tx); line-height: 1.45;"></p>
-      </div>
-
-      <div class="cd">
-        <form id="sendForm" novalidate>
-          <!-- Dynamic Recipient Pills -->
-          <div style="margin-bottom: 12px;">
-            <small style="display: block; margin-bottom: 6px; color: var(--mu);">Registered Recipients:</small>
-            <div id="recipientPillContainer" style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch;">
-              <button type="button" class="pill btn-sm" data-vpa="merchant@airupi">🏪 Merchant</button>
-              <button type="button" class="pill btn-sm" data-vpa="receiver@airupi">📥 Receiver</button>
-              <button type="button" class="pill btn-sm" data-vpa="rishi@airupi">👤 Rishi</button>
+        <!-- Wallet Balance Card -->
+        <div class="hero">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+            <div style="min-width: 0; flex: 1;">
+              <small id="walletRoleLabel" data-i18n="wallet_balance">WALLET BALANCE</small>
+              <h1 class="bal mono" id="heroBalance">₹ ••••••</h1>
             </div>
+            <button class="btn-hero" id="btnToggleBalance" type="button" data-i18n="view_balance">View Balance</button>
           </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px;">
+            <span class="badge gold mono hidden" id="heroVpa"></span>
+          </div>
+          <form id="pinBalanceForm" class="hidden" style="display: flex; gap: 8px; margin-top: 12px; align-items: center; flex-wrap: wrap;">
+            <input id="pinBalInput" type="password" inputmode="numeric" maxlength="6" autocomplete="off" data-i18n-placeholder="pin_placeholder" placeholder="Enter 4–6 digit UPI PIN" class="mono" style="flex: 1; min-width: 140px; padding: 9px 12px;">
+            <button class="btn-hero" id="btnCheckPinBalance" type="submit" style="min-height: 38px;" data-i18n="unlock">Unlock</button>
+          </form>
+          <p id="pinBalanceResult" class="mono section-sub" style="margin-top: 6px; min-height: 1.1em; word-break: break-word;" role="status"></p>
+        </div>
 
+        <!-- Compact Masked Breakdown -->
+        <div class="metric-strip" id="homeBalanceBreakdown">
+          <div class="metric-item"><small data-i18n="available">Available</small><b id="statAvailableBal" style="color: var(--ok);">₹ ••••••</b></div>
+          <div class="metric-item"><small data-i18n="reserved">Reserved</small><b id="statPendingOut" style="color: var(--warn);">₹ ••••••</b></div>
+          <div class="metric-item"><small data-i18n="pending_in">Pending In</small><b id="statPendingIn">₹ ••••••</b></div>
+        </div>
+
+        <!-- Strictly Two Prominent Actions -->
+        <div class="action-pair">
+          <button type="button" class="btn" id="homeSendBtn" data-go="send" data-i18n="send_money">Send Money</button>
+          <button type="button" class="btn-sub" id="homeReceiveBtn" data-go="receive" data-i18n="receive_money">Receive Money</button>
+        </div>
+
+        <!-- Contextual Sync / Pending Status (shown only when relevant) -->
+        <div id="homeSyncStatus" class="home-sync-note hidden" role="status"></div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- VIEW: MERCHANT DASHBOARD (role == 'merchant') -->
+      <!-- ================================================================= -->
+      <section class="v hidden" id="v-merchant">
+        <div class="view-head">
+          <div>
+            <h2 id="merchantDashName" class="heading-cyan">Merchant</h2>
+            <span class="mono section-sub" id="merchantDashVpa">merchant@airupi</span>
+          </div>
+          <span class="pill role-badge">Merchant</span>
+        </div>
+
+        <div class="hero" style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <div>
+            <small id="merchantDashLabel" data-i18n="merchant_balance">MERCHANT BALANCE</small>
+            <b class="mono" id="merchantDashBal" style="font-size: 24px; color: var(--accent-text);">₹ ••••••</b>
+          </div>
+          <button class="btn-hero" id="btnMerchantCheckBal" type="button" data-i18n="view_balance">View Balance</button>
+        </div>
+
+        <div class="action-pair">
+          <button type="button" class="btn" id="btnMerchShowReceive" data-i18n="merch_receive_btn">Receive Payment</button>
+          <button type="button" class="btn-sub" id="btnMerchScanVoucher" data-i18n="merch_scan_btn">Scan Payment QR</button>
+        </div>
+        <div class="action-links">
+          <button type="button" class="action-link-btn" id="btnMerchViewHistory" data-i18n="merch_history_btn">Transaction History</button>
+          <button type="button" class="action-link-btn" id="btnMerchRefresh">↻ Sync</button>
+        </div>
+
+        <div class="metric-strip cols-4">
+          <div class="metric-item"><small data-i18n="merch_accepted">Accepted</small><b id="merchStatAccepted">0</b></div>
+          <div class="metric-item"><small data-i18n="merch_receipts">Receipts</small><b id="merchStatReceipt" style="color: var(--warn);">0</b></div>
+          <div class="metric-item"><small data-i18n="merch_pending">Pending</small><b id="merchStatPending" style="color: var(--warn);">0</b></div>
+          <div class="metric-item"><small data-i18n="merch_settled">Settled</small><b id="merchStatSettled" style="color: var(--ok);">0</b></div>
+        </div>
+
+        <div class="section-block divider-top">
+          <span class="section-label" data-i18n="merch_recent">Recent Payments</span>
+          <ul id="merchantDashIncomingList">
+            <li><small class="section-sub" data-i18n="no_incoming">No incoming payments yet.</small></li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- VIEW: SEND MONEY (No demo shortcuts; QR scanner directly accessible) -->
+      <!-- ================================================================= -->
+      <section class="v hidden" id="v-send">
+        <div class="view-head">
+          <h2 class="heading-cyan" data-i18n="send_title">Send Money</h2>
+          <span id="sendAvailableNotice" class="mono section-sub">Available: ₹ ••••••</span>
+        </div>
+
+        <div id="sendPendingLockBanner" class="cd hidden" style="border-color: var(--warn-border); background: var(--warn-soft);">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px;">
+            <span style="font-weight: 700; color: var(--warn); font-size: 12.5px;" data-i18n="active_reservation">Active Reservation</span>
+            <span id="qrExpiryCountdown" class="pill btn-sm mono" style="color: var(--warn); border-color: var(--warn-border);">--:--</span>
+          </div>
+          <p id="sendPendingLockDetails" class="mono" style="font-size: 11.5px; color: var(--text); line-height: 1.5;"></p>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+            <button type="button" id="btnScanReceiptQr" class="btn btn-sm" style="flex: 1;" data-i18n="scan_receipt_qr">Scan Receipt QR</button>
+            <button type="button" id="btnCancelReservation" class="btn-danger btn-sm" style="flex: 1;" data-i18n="cancel">Cancel</button>
+          </div>
+        </div>
+
+        <div id="signingKeyStatusBanner" class="cd hidden" style="border-color: var(--warn-border); background: var(--warn-soft);">
+          <div id="signingKeyStatusTitle" style="font-weight: 700; color: var(--warn); font-size: 12.5px; margin-bottom: 4px;" data-i18n="sec_title_locked">Account security</div>
+          <p id="signingKeyStatusDetails" style="font-size: 12px; color: var(--text-sec); line-height: 1.45;"></p>
+          <div id="retryEnrollWrap" class="hidden" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+            <input id="enrollKeyPassword" type="password" placeholder="Account password" class="mono" style="flex: 1; min-width: 150px;">
+            <button type="button" id="btnRetryEnrollKey" class="btn-sub btn-sm">Enable Security</button>
+          </div>
+        </div>
+
+        <form id="sendForm" novalidate style="display: flex; flex-direction: column; gap: 16px;">
           <label>
-            <span id="recipientLabel">Payee VPA</span>
-            <input id="sendRecipient" placeholder="merchant@airupi" value="merchant@airupi" class="mono">
-          </label>
-
-          <label style="margin-top: 10px;">
-            <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px;">
-              <span>Amount (INR whole rupees)</span>
-              <span id="sendAvailableNotice" class="mono" style="color: var(--ok); font-size: 11px;">Available: ₹0</span>
+            <span id="recipientLabel" data-i18n="recipient_upi">Recipient UPI ID</span>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <input id="sendRecipient" placeholder="name@airupi" class="mono" autocomplete="off" style="flex: 1; min-width: 0;">
+              <button type="button" id="btnVerifyMerchant" class="btn-sub" style="white-space: nowrap;" data-i18n="verify">Verify</button>
+              <button type="button" id="btnSendScanQr" class="btn-sub" style="white-space: nowrap; border-color: var(--accent-border); color: var(--accent-text);" data-i18n="scan_qr">Scan QR</button>
             </div>
-            <input id="sendAmount" type="number" min="1" max="1000000" value="150" class="mono" style="font-size: 24px; font-weight: 800; font-family: var(--fd);">
           </label>
+          <div id="verifiedMerchantCard" class="hidden mono section-sub" style="color: var(--ok); margin-top: -8px;"></div>
 
-          <div style="display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap;">
+          <label style="align-items: center;">
+            <span class="section-label" data-i18n="amount_inr">Amount (INR)</span>
+            <input id="sendAmount" type="number" min="1" max="1000000" value="150" inputmode="numeric" class="amount-input-lg">
+          </label>
+          <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: -8px;">
             <button type="button" class="pill btn-sm" data-amt-delta="100">+₹100</button>
             <button type="button" class="pill btn-sm" data-amt-delta="500">+₹500</button>
             <button type="button" class="pill btn-sm" data-amt-delta="1000">+₹1,000</button>
           </div>
+          <small id="sendLimitsNotice" class="mono section-sub" style="text-align: center; font-size: 10.5px;">Offline cap: ₹5,000/voucher · 24h limit: ₹10,000</small>
 
-          <label style="margin-top: 10px;">
-            Note (Optional)
-            <input id="sendNote" placeholder="Canteen / Tea / Lunch">
+          <label>
+            <span data-i18n="note_optional">Note (Optional)</span>
+            <input id="sendNote" placeholder="Coffee / Groceries" maxlength="100">
           </label>
 
-          <label style="margin-top: 10px;">
-            Signing Password (Account Password)
-            <input id="sendPin" type="password" placeholder="Enter your account password" class="mono">
+          <label>
+            <span data-i18n="upi_pin_label">UPI PIN (4–6 digits)</span>
+            <input id="sendUpiPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••" class="mono">
           </label>
 
-          <button class="btn" type="submit" id="btnMintVoucher" style="margin-top: 14px; width: 100%; white-space: normal; text-align: center; line-height: 1.3;">GENERATE SIGNED PAYMENT QR</button>
+          <div id="sendKeyPasswordWrap" class="hidden">
+            <label>
+              <span data-i18n="unlock_password_label">Account Password (to unlock payment security)</span>
+              <input id="sendKeyPassword" type="password" autocomplete="current-password" placeholder="Enter account password" class="mono">
+            </label>
+          </div>
+
+          <div id="sendReviewSummary" class="mono section-sub" style="border-top: 1px solid var(--border); padding-top: 10px;">Review: Pay ₹150</div>
+
+          <button class="btn" type="submit" id="btnMintVoucher" style="width: 100%; white-space: normal;" data-i18n="reserve_generate_qr">Reserve &amp; Generate Payment QR</button>
         </form>
 
-        <p id="sendResultMsg" class="mono" style="font-size: 12px; margin-top: 10px; min-height: 1.5em; color: var(--mu);"></p>
-        
-        <!-- QR Display Canvas Container -->
-        <div id="voucherQrContainer" class="hidden" style="text-align: center; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--ln);">
-          <small style="font-weight: 700; color: var(--ok); display: block; margin-bottom: 10px;">✓ SIGNED ED25519 VOUCHER READY FOR SCAN</small>
-          <div style="display: flex; justify-content: center; align-items: center; width: 100%;">
-            <div id="qrcode-display" style="display: inline-flex; justify-content: center; align-items: center; background: #ffffff; padding: 14px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.25); max-width: 100%; overflow: hidden;"></div>
-          </div>
-          <small class="mono" style="display: block; margin-top: 10px; word-break: break-all; color: var(--mu); max-width: 100%;" id="voucherDetailsPreview"></small>
+        <p id="sendResultMsg" class="mono section-sub" style="min-height: 1.4em;" role="status"></p>
+
+        <div id="voucherQrContainer" class="hidden section-block divider-top" style="text-align: center; align-items: center;">
+          <span style="font-weight: 700; color: var(--ok); font-size: 13px;">Signed Voucher Ready — Show to Receiver</span>
+          <span id="voucherExpiryBadge" class="pill btn-sm mono" style="color: var(--warn); border-color: var(--warn-border);">Expires in 05:00</span>
+          <div id="qrcode-display" class="qr-frame"></div>
+          <small class="mono section-sub" style="word-break: break-all;" id="voucherDetailsPreview"></small>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- ================================================================= -->
-    <!-- VIEW: RECEIVE MONEY -->
-    <!-- ================================================================= -->
-    <section class="v hidden" id="v-receive">
-      <h2>Receive Money</h2>
-      <div class="cd" style="text-align: center;">
-        <small style="display: block; margin-bottom: 10px; color: var(--mu);">Show this optical QR code to sender</small>
-        <div style="display: flex; justify-content: center; align-items: center; width: 100%;">
-          <div id="staticReceiveQr" style="display: inline-flex; justify-content: center; align-items: center; background: #ffffff; padding: 14px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.25); max-width: 100%; overflow: hidden;"></div>
-        </div>
-        <b style="display: block; margin-top: 12px; font-size: 16px;" id="staticQrVpa">sender@airupi</b>
-        <small class="mono" id="staticQrPubPreview" style="color: var(--mu); display: block; margin-bottom: 14px;"></small>
-        
-        <button class="btn" id="btnReceiveOpenScan" type="button" style="width: 100%;">📷 Open Camera Scanner to Accept Voucher</button>
-      </div>
-
-      <!-- Incoming Payments Summary -->
-      <div class="cd">
-        <h2>Incoming Payments</h2>
-        <ul id="receiveIncomingList">
-          <li><small>No incoming vouchers recorded yet</small></li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- ================================================================= -->
-    <!-- VIEW: OPTICAL SCANNER (POS) -->
-    <!-- ================================================================= -->
-    <section class="v hidden" id="v-scan">
-      <h2>Air-Gap Optical Scanner</h2>
-      
-      <div id="qrScanTab" class="cd" style="text-align: center;">
-        <div class="scan-box">
-          <video id="webcamVideo" playsinline autoplay muted></video>
-          <canvas id="qrCanvas" class="hidden"></canvas>
-          <div class="crosshair-overlay"></div>
-          <div class="scan-line"></div>
-        </div>
-
-        <div style="display: flex; justify-content: space-between; align-items: center; margin: 12px 4px 14px;" class="mono">
-          <small>OPTICAL SENSOR</small>
-          <small id="camStatus" style="font-weight: 700; color: var(--mu);">STANDBY</small>
-        </div>
-
-        <button class="btn" id="btnToggleCam" type="button" style="width: 100%;">START CAMERA SCANNER</button>
-
-        <!-- Isolated Testing Tool (Kept for automated Playwright verification) -->
-        <details style="margin-top: 14px; text-align: left; background: rgba(0,0,0,0.06); border: 1px dashed var(--ln); border-radius: 12px; padding: 10px 14px;">
-          <summary style="font-size: 11px; font-weight: 700; color: var(--mu); cursor: pointer;">🛠️ Automated Test / Simulation Tool</summary>
-          <p style="font-size: 11px; color: var(--mu); margin: 6px 0 10px;">For automated test runners without physical cameras:</p>
-          <button class="btn-sub" id="btnSimulateScan" type="button" style="width: 100%;">⚡ Quick Test Scan (Latest Minted)</button>
-        </details>
-      </div>
-    </section>
-
-    <!-- ================================================================= -->
-    <!-- VIEW: TRANSACTION HISTORY -->
-    <!-- ================================================================= -->
-    <section class="v hidden" id="v-hist">
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <h2>Transaction Ledger</h2>
-        <button id="btnResetLocalView" type="button" class="pill btn-sm" style="color: var(--danger);">Reset Local View</button>
-      </div>
-
-      <div class="seg">
-        <button class="on" id="hfAll" type="button">All</button>
-        <button id="hfSent" type="button">Sent (Outgoing)</button>
-        <button id="hfRecv" type="button">Received (Incoming)</button>
-        <button id="hfSettled" type="button">Settled</button>
-      </div>
-
-      <div class="cd">
-        <ul id="fullLedgerList">
-          <li><small>No records present</small></li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- ================================================================= -->
-    <!-- VIEW: USER PROFILE -->
-    <!-- ================================================================= -->
-    <section class="v hidden" id="v-profile">
-      <h2>My Account Profile</h2>
-      <div class="cd">
-        <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 16px;">
-          <div style="width: 52px; height: 52px; border-radius: 50%; background: var(--ac); color: var(--ab); display: grid; place-items: center; font-size: 22px; font-weight: 800;" id="profileAvatar">👤</div>
+      <!-- ================================================================= -->
+      <!-- VIEW: RECEIVE MONEY (Static QR + Dynamic Amount QR + Incoming) -->
+      <!-- ================================================================= -->
+      <section class="v hidden" id="v-receive">
+        <div class="view-head">
           <div>
-            <h3 id="profileName" style="margin-bottom: 2px;">Guest (Signed Out)</h3>
-            <span class="mono" id="profileVpa" style="color: var(--mu); font-size: 12px;">Not signed in</span>
-            <span class="pill btn-sm" id="profileRole" style="margin-left: 6px;">GUEST</span>
+            <h2 class="heading-cyan" data-i18n="receive_title">Receive Money</h2>
+            <span class="section-sub" data-i18n="receive_sub">Show your QR code or scan a payment voucher</span>
           </div>
         </div>
 
-        <div class="mono" style="display: grid; gap: 8px; font-size: 12px; border-top: 1px solid var(--ln); padding-top: 12px; margin-bottom: 16px;">
-          <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Simulated Balance:</span><b style="color: var(--ok);" id="profileBalance">₹0</b></div>
-          <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Device ID:</span><span id="profileDeviceId">DEV-XXXX</span></div>
-          <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Signing Key:</span><span id="profilePubKey" style="font-size: 11px;">—</span></div>
+        <div class="seg" role="tablist" aria-label="QR code mode">
+          <button class="on" type="button" id="qrModeStatic" data-i18n="static_qr_tab">Static QR</button>
+          <button type="button" id="qrModeDynamic" data-i18n="dynamic_qr_tab">Amount QR</button>
         </div>
 
-        <div id="adminAccessBtnWrap" class="hidden" style="margin-bottom: 12px;">
-          <button class="btn-sub" id="btnOpenAdminFromProfile" type="button" style="width: 100%; color: var(--ac); font-weight: 700;">🛡️ Access NPCI Switch Admin Console</button>
+        <div id="dynQrPanel" class="hidden" style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <input id="dynQrAmount" type="number" min="1" max="1000000" placeholder="Amount (INR)" inputmode="numeric" class="mono" style="flex: 1; min-width: 120px;">
+            <input id="dynQrNote" placeholder="Note / Order (optional)" maxlength="60" style="flex: 1.4; min-width: 140px;">
+          </div>
+          <button type="button" class="btn-sub" id="btnGenerateDynQr" data-i18n="generate_amount_qr">Generate Amount QR</button>
         </div>
 
-        <div style="display: flex; gap: 8px;">
-          <button class="btn-sub" id="profileSignInBtn" type="button" style="flex: 1;">Sign In / Register</button>
-          <button class="btn hidden" id="profileSignOutBtn" type="button" style="flex: 1; background: var(--danger);">Sign Out</button>
+        <div class="cd" style="text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px;">
+          <div id="dynQrMeta" class="hidden" style="display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;">
+            <span class="pill btn-sm mono" id="dynQrRef">Ref: —</span>
+            <span class="pill btn-sm mono" id="dynQrExpiryBadge" style="color: var(--warn); border-color: var(--warn-border);">—</span>
+          </div>
+          <div id="staticReceiveQr" class="qr-frame"></div>
+          <div>
+            <b style="display: block; font-size: 16px;" id="staticQrVpa"></b>
+            <small class="mono section-sub" id="staticQrPubPreview"></small>
+          </div>
+          <button class="btn" id="btnReceiveOpenScan" type="button" style="width: 100%;" data-i18n="open_camera_accept">Open Camera to Accept Voucher</button>
+          <small class="section-sub" data-i18n="receive_help">Validates the sender voucher offline and generates a signed receipt QR.</small>
         </div>
-      </div>
-    </section>
 
-    <!-- ================================================================= -->
-    <!-- VIEW: ADMIN DASHBOARD (RESTRICTED) -->
-    <!-- ================================================================= -->
-    <section class="v hidden" id="v-admin">
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <h2>Admin Management Switch</h2>
-        <button id="btnAdminRefresh" type="button" class="pill btn-sm">↻ Refresh</button>
-      </div>
+        <div class="section-block divider-top">
+          <span class="section-label" data-i18n="incoming_payments">Incoming Payments</span>
+          <ul id="receiveIncomingList">
+            <li><small class="section-sub" data-i18n="no_incoming">No incoming payments yet.</small></li>
+          </ul>
+        </div>
+      </section>
 
-      <!-- Overview Stats -->
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px;">
-        <div class="cd" style="padding: 14px;">
-          <small>Users</small>
-          <h2 id="adminCountUsers" class="mono">--</h2>
+      <!-- ================================================================= -->
+      <!-- VIEW: OPTICAL SCANNER (Fast BarcodeDetector + Throttled Cropped jsQR) -->
+      <!-- ================================================================= -->
+      <section class="v hidden" id="v-scan">
+        <div class="view-head">
+          <h2 class="heading-cyan" data-i18n="scan_title">Scan QR</h2>
+          <small id="camStatus" class="mono" style="font-weight: 600; color: var(--muted);" data-i18n="cam_standby">STANDBY</small>
         </div>
-        <div class="cd" style="padding: 14px;">
-          <small>Payer Syncs</small>
-          <h2 id="adminCountPayer" class="mono" style="color: var(--ok);">--</h2>
-        </div>
-        <div class="cd" style="padding: 14px;">
-          <small>Merchant Syncs</small>
-          <h2 id="adminCountMerchant" class="mono" style="color: var(--ac);">--</h2>
-        </div>
-        <div class="cd" style="padding: 14px;">
-          <small>Conflicts</small>
-          <h2 id="adminCountConflicts" class="mono" style="color: var(--danger);">--</h2>
-        </div>
-      </div>
 
-      <!-- Seeded Accounts Table -->
-      <div class="cd">
-        <h2 style="font-size: 16px; margin-bottom: 10px;">Registered Demo Accounts</h2>
-        <div class="table-wrap">
-          <table id="adminUsersTable">
-            <thead>
-              <tr><th>User</th><th>Role</th><th>VPA</th><th>Balance</th><th>Bound Key</th></tr>
-            </thead>
-            <tbody><tr><td colspan="5">Loading users...</td></tr></tbody>
-          </table>
+        <div id="qrScanTab" style="display: flex; flex-direction: column; gap: 12px; text-align: center;">
+          <div class="scan-box">
+            <video id="webcamVideo" playsinline autoplay muted></video>
+            <canvas id="qrCanvas" class="hidden"></canvas>
+            <div class="crosshair-overlay"></div>
+            <div class="scan-line"></div>
+          </div>
+
+          <button class="btn" id="btnToggleCam" type="button" style="width: 100%;" data-i18n="start_camera">Start Camera Scanner</button>
+          <button class="btn-sub" id="btnScanManualFallback" type="button" style="width: 100%;" data-i18n="manual_entry">Enter UPI ID Manually</button>
+          <small class="section-sub" data-i18n="scan_help">Point at a payment QR, voucher QR, or signed receipt QR.</small>
+
+          <details class="cd-soft" style="text-align: left;">
+            <summary style="font-size: 11px; font-weight: 600; color: var(--muted); cursor: pointer;">Automated Test Scan</summary>
+            <button class="btn-sub btn-sm" id="btnSimulateScan" type="button" style="width: 100%; margin-top: 8px;">Quick Test Scan (Latest Minted)</button>
+          </details>
         </div>
-      </div>
+      </section>
 
-      <!-- Reconciliation Ledger -->
-      <div class="cd">
-        <h2 style="font-size: 16px; margin-bottom: 10px;">Reconciliation & Double-Spend Status</h2>
-        <div class="table-wrap">
-          <table id="adminReconTable">
-            <thead>
-              <tr><th>Identity (pub:nonce)</th><th>Status</th><th>Payer Observed</th><th>Merchant Observed</th></tr>
-            </thead>
-            <tbody><tr><td colspan="4">Loading reconciliation...</td></tr></tbody>
-          </table>
+      <!-- ================================================================= -->
+      <!-- VIEW: TRANSACTION HISTORY (No developer Clear Cache button) -->
+      <!-- ================================================================= -->
+      <section class="v hidden" id="v-hist">
+        <div class="view-head">
+          <h2 class="heading-cyan" data-i18n="history_title">History</h2>
         </div>
-      </div>
 
-      <!-- Security Audit Logs -->
-      <div class="cd">
-        <h2 style="font-size: 16px; margin-bottom: 10px;">Security Audit Trail</h2>
-        <div class="table-wrap" style="max-height: 250px; overflow-y: auto;">
-          <table id="adminAuditTable">
-            <thead>
-              <tr><th>Time</th><th>Action</th><th>User</th><th>Details</th></tr>
-            </thead>
-            <tbody><tr><td colspan="4">Loading audit logs...</td></tr></tbody>
-          </table>
+        <input id="histSearch" type="search" data-i18n-placeholder="search_placeholder" placeholder="Search UPI ID, reference, or status" aria-label="Search transactions" class="mono">
+
+        <div class="seg" role="tablist" aria-label="Filter transactions">
+          <button class="on" id="hfAll" type="button" data-i18n="filter_all">All</button>
+          <button id="hfSent" type="button" data-i18n="filter_sent">Sent</button>
+          <button id="hfRecv" type="button" data-i18n="filter_received">Received</button>
+          <button id="hfPending" type="button" data-i18n="filter_pending">Pending</button>
+          <button id="hfSettled" type="button" data-i18n="filter_settled">Settled</button>
+          <button id="hfIssues" type="button" data-i18n="filter_issues">Issues</button>
         </div>
-      </div>
-    </section>
-  </main>
 
-  <!-- ================================================================= -->
-  <!-- FLOATING BOTTOM NAVIGATION -->
-  <!-- ================================================================= -->
-  <nav id="bottomNav">
-    <button class="on" type="button" data-v="home"><i>⌂</i>Home</button>
-    <button class="fab" type="button" data-v="send"><i>➤</i></button>
-    <button type="button" data-v="receive"><i>📥</i>Receive</button>
-    <button type="button" data-v="scan"><i>📷</i>Scan QR</button>
-    <button type="button" data-v="hist"><i>≡</i>History</button>
-    <button type="button" data-v="profile"><i>👤</i>Profile</button>
-    <button type="button" data-v="admin" id="navAdminBtn" class="hidden"><i>🛡️</i>Admin</button>
-  </nav>
+        <ul id="fullLedgerList">
+          <li><small class="section-sub" data-i18n="no_records">No transactions yet.</small></li>
+        </ul>
+      </section>
 
-  <!-- ================================================================= -->
-  <!-- MODAL: AUTHENTICATION (SIGN IN & REGISTER) -->
-  <!-- ================================================================= -->
-  <div id="accountModal" class="modal-overlay hidden">
+      <!-- ================================================================= -->
+      <!-- VIEW: PROFILE & SETTINGS (Single home for Language, Theme, Security, Merchant) -->
+      <!-- ================================================================= -->
+      <section class="v hidden" id="v-profile">
+        <div class="view-head">
+          <h2 class="heading-cyan" data-i18n="profile_title">Profile</h2>
+          <span class="pill role-badge" id="profileRole">GUEST</span>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <div style="width: 46px; height: 46px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 18px; font-weight: 700; flex-shrink: 0;" id="profileAvatar">U</div>
+          <div style="min-width: 0;">
+            <h3 id="profileName" style="font-size: 16px; overflow: hidden; text-overflow: ellipsis;">Guest</h3>
+            <span class="mono section-sub" id="profileVpa"></span>
+          </div>
+        </div>
+
+        <div class="settings-list">
+          <!-- Account Info -->
+          <div class="settings-group mono">
+            <span class="section-label" style="margin-bottom: 4px;" data-i18n="account_section">Account</span>
+            <div class="kv-row"><span class="section-sub" data-i18n="balance_label">Balance</span><b style="color: var(--ok);" id="profileBalance">₹ ••••••</b></div>
+            <div class="kv-row" id="profileDeviceRow"><span class="section-sub" data-i18n="device_label">Device</span><span id="profileDeviceId">—</span></div>
+            <div class="kv-row" id="profilePubKeyRow"><span class="section-sub" data-i18n="key_label">Security key</span><span id="profilePubKey" style="font-size: 11px;">—</span></div>
+            <div class="kv-row"><span class="section-sub" data-i18n="key_status_label">Security status</span><span id="profileKeyStatus" style="font-size: 11px;">—</span></div>
+          </div>
+
+          <!-- Language Selector (English / తెలుగు / हिन्दी) -->
+          <div class="settings-group">
+            <span class="section-label" data-i18n="language_section">Language</span>
+            <div class="seg" role="radiogroup" aria-label="Language">
+              <button class="on" type="button" id="langSegEn" data-lang-choice="en">English</button>
+              <button type="button" id="langSegTe" data-lang-choice="te">తెలుగు</button>
+              <button type="button" id="langSegHi" data-lang-choice="hi">हिन्दी</button>
+            </div>
+          </div>
+
+          <!-- Theme Selector -->
+          <div class="settings-group">
+            <span class="section-label" data-i18n="theme_section">Theme</span>
+            <div class="seg" role="radiogroup" aria-label="Theme mode">
+              <button type="button" id="themeSegDark" data-theme-choice="d" data-i18n="theme_dark">Dark</button>
+              <button type="button" id="themeSegLight" data-theme-choice="l" data-i18n="theme_light">Light</button>
+              <button type="button" id="themeSegSystem" data-theme-choice="s" data-i18n="theme_system">System</button>
+            </div>
+          </div>
+
+          <!-- Role Shortcut Buttons -->
+          <div id="adminAccessBtnWrap" class="settings-group hidden">
+            <button class="btn-sub" id="btnOpenAdminFromProfile" type="button" style="width: 100%;">Open Admin Console</button>
+          </div>
+          <div id="bankAccessBtnWrap" class="settings-group hidden">
+            <button class="btn-sub" id="btnOpenBankFromProfile" type="button" style="width: 100%;">Open Simulated Bank Console</button>
+          </div>
+
+          <!-- UPI PIN Security -->
+          <div id="profilePinCard" class="settings-group hidden">
+            <span class="section-label" data-i18n="upi_pin_section">UPI PIN Security</span>
+            <input id="setPinPassword" type="password" autocomplete="current-password" placeholder="Current account password" class="mono">
+            <input id="setPinNew" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="New 4–6 digit UPI PIN" class="mono">
+            <button class="btn-sub" id="btnSaveUpiPin" type="button" data-i18n="save_upi_pin">Save UPI PIN</button>
+            <small id="setPinMsg" class="mono section-sub" style="min-height: 1.1em;" role="status"></small>
+          </div>
+
+          <!-- Change Password -->
+          <div id="profilePasswordCard" class="settings-group hidden">
+            <span class="section-label" data-i18n="change_password_section">Change Password</span>
+            <small class="section-sub">Re-encrypts this device's payment security. Forgotten-password recovery is not implemented.</small>
+            <input id="chgPwdCurrent" type="password" autocomplete="current-password" placeholder="Current password" class="mono">
+            <input id="chgPwdNew" type="password" autocomplete="new-password" placeholder="New password (min 6 chars)" class="mono">
+            <input id="chgPwdConfirm" type="password" autocomplete="new-password" placeholder="Confirm new password" class="mono">
+            <button class="btn-sub" id="btnChangePassword" type="button" data-i18n="update_password">Update Password</button>
+            <small id="chgPwdMsg" class="mono section-sub" style="min-height: 1.1em;" role="status"></small>
+          </div>
+
+          <!-- Become a Merchant -->
+          <div id="profileMerchantReqCard" class="settings-group hidden">
+            <span class="section-label" data-i18n="merchant_access_section">Become a Merchant</span>
+            <small class="section-sub" data-i18n="merchant_access_note">Submit a request to accept merchant payments. Requires administrator approval.</small>
+            <input id="mreqBizName" data-i18n-placeholder="merchant_biz_placeholder" placeholder="Business name">
+            <input id="mreqReason" data-i18n-placeholder="merchant_reason_placeholder" placeholder="Short note (optional)">
+            <button class="btn-sub" id="btnSubmitMerchantReq" type="button" data-i18n="request_merchant_btn">Become a Merchant</button>
+            <small id="mreqMsg" class="mono section-sub" style="min-height: 1.1em;" role="status"></small>
+          </div>
+
+          <!-- Session Controls -->
+          <div class="settings-group" style="border-bottom: 0; flex-direction: row; gap: 10px;">
+            <button class="btn-sub" id="profileSignInBtn" type="button" style="flex: 1;" data-i18n="sign_in">Sign In</button>
+            <button class="btn-danger hidden" id="profileSignOutBtn" type="button" style="flex: 1;" data-i18n="sign_out">Sign Out</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- VIEW: ADMIN CONSOLE (role == 'admin') -->
+      <!-- ================================================================= -->
+      <section class="v hidden" id="v-admin">
+        <div class="view-head">
+          <h2 class="heading-cyan" data-i18n="nav_admin">Admin</h2>
+          <button id="btnAdminRefresh" type="button" class="pill btn-sm">↻ Refresh</button>
+        </div>
+
+        <div class="seg" role="tablist" aria-label="Admin sections">
+          <button class="on" type="button" data-admin-tab="overview">Overview</button>
+          <button type="button" data-admin-tab="users">Users</button>
+          <button type="button" data-admin-tab="merchants">Approvals</button>
+          <button type="button" data-admin-tab="txs">Transactions</button>
+          <button type="button" data-admin-tab="security">Security</button>
+          <button type="button" data-admin-tab="settings">Settings</button>
+        </div>
+
+        <div id="adminTab-overview" class="section-block">
+          <div class="metric-strip cols-4">
+            <div class="metric-item"><small>Users</small><h2 id="adminCountUsers">--</h2></div>
+            <div class="metric-item"><small>Customers</small><h2 id="adminCountCustomers">--</h2></div>
+            <div class="metric-item"><small>Merchants</small><h2 id="adminCountMerchants" style="color: var(--accent-text);">--</h2></div>
+            <div class="metric-item"><small>Bank Ops</small><h2 id="adminCountOperators">--</h2></div>
+            <div class="metric-item"><small>Settled</small><h2 id="adminCountSettled" style="color: var(--ok);">--</h2></div>
+            <div class="metric-item"><small>Pending</small><h2 id="adminCountPending" style="color: var(--warn);">--</h2></div>
+            <div class="metric-item"><small>Failed</small><h2 id="adminCountFailed" style="color: var(--danger);">--</h2></div>
+            <div class="metric-item"><small>Conflicts</small><h2 id="adminCountConflicts" style="color: var(--danger);">--</h2></div>
+          </div>
+          <div class="action-links" style="flex-wrap: wrap; font-size: 12px;">
+            <span class="section-sub">Flagged: <b id="adminCountFlagged" class="mono">--</b></span>
+            <span class="section-sub">Payer Syncs: <b id="adminCountPayer" class="mono">--</b></span>
+            <span class="section-sub">Merchant Syncs: <b id="adminCountMerchant" class="mono">--</b></span>
+            <span class="section-sub">Merchant Reqs: <b id="adminCountMReq" class="mono" style="color: var(--warn);">--</b></span>
+          </div>
+          <span class="section-label divider-top">Recent System Activity</span>
+          <div class="table-wrap" style="max-height: 280px; overflow-y: auto;">
+            <table id="adminRecentAuditTable">
+              <thead><tr><th>Time</th><th>Action</th><th>User</th><th>Details</th></tr></thead>
+              <tbody><tr><td colspan="4">Loading activity...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="adminTab-users" class="section-block hidden">
+          <div class="table-wrap">
+            <table id="adminUsersTable">
+              <thead><tr><th>User</th><th>Role</th><th>VPA</th><th>Balance</th><th>Bound Key</th><th>Risk / Status</th><th>Actions</th></tr></thead>
+              <tbody><tr><td colspan="7">Loading users...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="adminTab-merchants" class="section-block hidden">
+          <div class="table-wrap">
+            <table id="adminMerchantReqTable">
+              <thead><tr><th>User</th><th>Business</th><th>Note</th><th>Status</th><th>Decision</th></tr></thead>
+              <tbody><tr><td colspan="5">Loading requests...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="adminTab-txs" class="section-block hidden">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <input id="adminTxSearch" type="search" placeholder="Search payer, payee, or tx_id" class="mono" style="flex: 1; min-width: 160px;">
+            <select id="adminTxStatusFilter" style="width: auto; min-width: 140px;">
+              <option value="all">All Statuses</option>
+              <option value="settled">Settled</option>
+              <option value="expired">Expired</option>
+              <option value="double_spend">Double-Spend</option>
+              <option value="conflict">Conflict</option>
+              <option value="failed_insufficient_funds">Insufficient Funds</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table id="adminTxTable">
+              <thead><tr><th>Payer</th><th>Payee</th><th>Amount</th><th>Status</th><th>Settled By</th><th>Tx ID</th></tr></thead>
+              <tbody><tr><td colspan="6">Loading transactions...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="adminTab-security" class="section-block hidden">
+          <span class="section-label">Reconciliation &amp; Conflicts</span>
+          <div class="table-wrap">
+            <table id="adminReconTable">
+              <thead><tr><th>Identity (pub:nonce)</th><th>Status</th><th>Payer Observed</th><th>Merchant Observed</th></tr></thead>
+              <tbody><tr><td colspan="4">Loading reconciliation...</td></tr></tbody>
+            </table>
+          </div>
+          <span class="section-label divider-top">Security Audit Trail</span>
+          <div class="table-wrap" style="max-height: 300px; overflow-y: auto;">
+            <table id="adminAuditTable">
+              <thead><tr><th>Time</th><th>Action</th><th>User</th><th>Details</th></tr></thead>
+              <tbody><tr><td colspan="4">Loading audit logs...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="adminTab-settings" class="section-block hidden">
+          <span class="section-label">Active Runtime Policy (Read-Only)</span>
+          <div id="adminHealthGrid" class="mono" style="display: grid; gap: 6px; font-size: 12px;"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- VIEW: SIMULATED BANK OPERATOR CONSOLE -->
+      <!-- ================================================================= -->
+      <section class="v hidden" id="v-bank">
+        <div class="sim-bank-banner">SIMULATED DEMO BANK — Not connected to a real bank or NPCI network. Operators cannot forge vouchers/receipts, bypass PINs, or edit balances.</div>
+
+        <div class="view-head">
+          <div>
+            <h2 class="heading-cyan">Bank Operator</h2>
+            <span class="section-sub mono" id="bankOperatorIdentity">Simulated Switch</span>
+          </div>
+          <button id="btnBankRefresh" type="button" class="pill btn-sm">↻ Refresh</button>
+        </div>
+
+        <div class="seg" role="tablist" aria-label="Bank operator sections">
+          <button class="on" type="button" data-bank-tab="overview">Overview</button>
+          <button type="button" data-bank-tab="queue">Settlement Queue</button>
+          <button type="button" data-bank-tab="txs">Transactions</button>
+          <button type="button" data-bank-tab="recon">Reconciliation</button>
+          <button type="button" data-bank-tab="audit">Audit Logs</button>
+        </div>
+
+        <div id="bankTab-overview" class="section-block">
+          <div class="metric-strip cols-4">
+            <div class="metric-item"><small>Settled</small><h2 id="bankCountSettled" style="color: var(--ok);">--</h2></div>
+            <div class="metric-item"><small>Volume</small><h2 id="bankVolSettled" style="color: var(--ok);">--</h2></div>
+            <div class="metric-item"><small>Pending</small><h2 id="bankCountPending" style="color: var(--warn);">--</h2></div>
+            <div class="metric-item"><small>Pending Vol</small><h2 id="bankVolPending" style="color: var(--warn);">--</h2></div>
+            <div class="metric-item"><small>Failed</small><h2 id="bankCountFailed" style="color: var(--danger);">--</h2></div>
+            <div class="metric-item"><small>Conflicts</small><h2 id="bankCountConflicts" style="color: var(--danger);">--</h2></div>
+          </div>
+          <div class="view-head">
+            <span class="section-label">Recent Settlements</span>
+            <button type="button" class="btn btn-sm" id="btnBankProcessQueue">Run Atomic Settlement Queue</button>
+          </div>
+          <p id="bankActionMsg" class="mono section-sub" style="min-height: 1.1em;" role="status"></p>
+          <div class="table-wrap">
+            <table id="bankRecentTable">
+              <thead><tr><th>Payer</th><th>Payee</th><th>Amount</th><th>Status</th><th>Submitted By</th></tr></thead>
+              <tbody><tr><td colspan="5">Loading settlements...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="bankTab-queue" class="section-block hidden">
+          <div class="table-wrap">
+            <table id="bankQueueTable">
+              <thead><tr><th>Payer</th><th>Payee</th><th>Amount</th><th>State</th><th>Receipt</th><th>Tx ID</th></tr></thead>
+              <tbody><tr><td colspan="6">Loading queue...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="bankTab-txs" class="section-block hidden">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <input id="bankTxSearch" type="search" placeholder="Search payer, payee, or tx_id" class="mono" style="flex: 1; min-width: 160px;">
+            <select id="bankTxFilter" style="width: auto; min-width: 140px;">
+              <option value="all">All</option>
+              <option value="pending">Pending Queue</option>
+              <option value="settled">Settled</option>
+              <option value="expired">Expired</option>
+              <option value="double_spend">Double-Spend</option>
+              <option value="failed_insufficient_funds">Insufficient Funds</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table id="bankTxTable">
+              <thead><tr><th>Payer</th><th>Payee</th><th>Amount</th><th>Status</th><th>Settled By</th><th>Tx ID</th></tr></thead>
+              <tbody><tr><td colspan="6">Loading transactions...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="bankTab-recon" class="section-block hidden">
+          <div class="table-wrap">
+            <table id="bankReconTable">
+              <thead><tr><th>Identity</th><th>Payer</th><th>Payee</th><th>Amt</th><th>Recon</th><th>Settlement</th></tr></thead>
+              <tbody><tr><td colspan="6">Loading reconciliation...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="bankTab-audit" class="section-block hidden">
+          <div class="table-wrap" style="max-height: 320px; overflow-y: auto;">
+            <table id="bankAuditTable">
+              <thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Details</th></tr></thead>
+              <tbody><tr><td colspan="4">Loading audit logs...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Authentication Modal -->
+  <div id="accountModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="modal-card">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-        <h2 id="authModalTitle">Account Authentication</h2>
-        <button type="button" style="font-size: 18px; color: var(--mu);" id="closeAuthModalBtn">✕</button>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h2 id="authModalTitle" style="font-size: 17px;" data-i18n="auth_title">Account</h2>
+        <button type="button" class="btn-icon" id="closeAuthModalBtn" aria-label="Close">✕</button>
       </div>
 
-      <!-- Segment tabs: Sign In / Create Account -->
       <div class="seg" id="authTabSeg" style="margin-bottom: 14px;">
-        <button class="on" type="button" id="authTabBtnLogin">Sign In</button>
-        <button type="button" id="authTabBtnRegister">Create Account</button>
+        <button class="on" type="button" id="authTabBtnLogin" data-i18n="sign_in">Sign In</button>
+        <button type="button" id="authTabBtnRegister" data-i18n="create_account">Create Account</button>
       </div>
 
-      <!-- Form 1: Sign In -->
       <div id="authFormLogin">
-        <form id="loginFormElement">
-          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Username or VPA</label>
-          <input id="loginUsername" placeholder="e.g. sender or sender@airupi" required class="mono" style="margin-bottom: 10px;">
-          
-          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Password</label>
-          <input id="loginPassword" type="password" placeholder="Enter password" required class="mono" style="margin-bottom: 12px;">
-          
-          <button class="btn" type="submit" style="width: 100%;">Sign In</button>
+        <form id="loginFormElement" style="display: flex; flex-direction: column; gap: 12px;">
+          <label>
+            <span data-i18n="auth_username_label">Username or UPI ID</span>
+            <input id="loginUsername" placeholder="name or name@airupi" autocomplete="username" required class="mono">
+          </label>
+          <label>
+            <span data-i18n="auth_password_label">Password</span>
+            <div class="input-with-action">
+              <input id="loginPassword" type="password" placeholder="Enter password" autocomplete="current-password" required class="mono">
+              <button type="button" class="input-action-btn" data-toggle-pwd="loginPassword" data-i18n="auth_show">Show</button>
+            </div>
+          </label>
+          <button class="btn" id="btnLoginSubmit" type="submit" style="width: 100%;" data-i18n="sign_in">Sign In</button>
         </form>
-        <p id="loginErrorMsg" class="mono" style="color: var(--danger); font-size: 11px; margin-top: 8px; min-height: 1.2em;"></p>
+        <p id="loginErrorMsg" class="mono" style="color: var(--danger); font-size: 11.5px; margin-top: 8px; min-height: 1.2em;" role="alert"></p>
       </div>
 
-      <!-- Form 2: Register -->
       <div id="authFormRegister" class="hidden">
-        <form id="registerFormElement">
-          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Full Name</label>
-          <input id="regName" placeholder="e.g. Maya Iyer" required style="margin-bottom: 10px;">
-
-          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Username</label>
-          <input id="regUsername" placeholder="e.g. maya" required class="mono" style="margin-bottom: 10px;">
-          <small class="mono" style="color: var(--mu); display: block; margin-top: -6px; margin-bottom: 10px;" id="regVpaPreview">VPA: maya@airupi</small>
-
-          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Password (min 6 characters)</label>
-          <input id="regPassword" type="password" placeholder="Choose a password" required minlength="6" class="mono" style="margin-bottom: 12px;">
-
-          <button class="btn" type="submit" style="width: 100%;">Create Account (₹10,000 Demo Balance)</button>
+        <form id="registerFormElement" style="display: flex; flex-direction: column; gap: 10px;">
+          <label><span data-i18n="auth_fullname_label">Full Name</span><input id="regName" placeholder="Maya Iyer" autocomplete="name" required></label>
+          <label><span>Username</span><input id="regUsername" placeholder="maya" autocomplete="username" required class="mono"></label>
+          <small class="mono section-sub" style="margin-top: -6px;" id="regVpaPreview">VPA: &lt;username&gt;@airupi</small>
+          <label>
+            <span data-i18n="auth_password_label">Password</span>
+            <div class="input-with-action">
+              <input id="regPassword" type="password" placeholder="Min 6 characters" autocomplete="new-password" required minlength="6" class="mono">
+              <button type="button" class="input-action-btn" data-toggle-pwd="regPassword" data-i18n="auth_show">Show</button>
+            </div>
+          </label>
+          <label><span data-i18n="auth_confirm_pwd_label">Confirm Password</span><input id="regPasswordConfirm" type="password" placeholder="Repeat password" autocomplete="new-password" class="mono"></label>
+          <label><span data-i18n="upi_pin_label">UPI PIN (4–6 digits)</span><input id="regUpiPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••" class="mono"></label>
+          <button class="btn" id="btnRegisterSubmit" type="submit" style="width: 100%; margin-top: 4px;" data-i18n="auth_create_btn">Create Customer Account</button>
         </form>
-        <p id="regErrorMsg" class="mono" style="color: var(--danger); font-size: 11px; margin-top: 8px; min-height: 1.2em;"></p>
+        <p id="regErrorMsg" class="mono" style="color: var(--danger); font-size: 11.5px; margin-top: 8px; min-height: 1.2em;" role="alert"></p>
       </div>
     </div>
   </div>
 
-  <!-- ================================================================= -->
-  <!-- MODAL: VERIFIED SUCCESS MODAL -->
-  <!-- ================================================================= -->
-  <div id="successModal" class="modal-overlay hidden">
+  <!-- Verified Offline / Merchant Receipt QR Modal -->
+  <div id="successModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="successModalTitle">
     <div class="modal-card" style="text-align: center;">
-      <div style="font-size: 42px; color: var(--ok); margin-bottom: 6px;">✓</div>
-      <h2 style="color: var(--ok); font-size: 20px; margin-bottom: 4px;">PAYMENT VERIFIED OFFLINE</h2>
-      <p style="font-size: 12px; color: var(--mu); margin-bottom: 16px;">Payment verified offline — awaiting reconciliation.</p>
+      <div style="color: var(--ok); font-size: 28px; margin-bottom: 4px;">✓</div>
+      <h2 id="successModalTitle" style="color: var(--ok); font-size: 18px; margin-bottom: 4px;">PAYMENT VERIFIED OFFLINE</h2>
+      <p class="section-sub" style="margin-bottom: 12px;">Offline — Pending: Payment verified offline — awaiting reconciliation &amp; bank settlement.</p>
 
-      <div class="cd mono" style="text-align: left; margin-bottom: 18px; font-size: 12px; display: grid; gap: 6px;">
-        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Amount:</span><b style="color: var(--tx);">₹<span id="modalAmount">0</span></b></div>
-        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Payer:</span><span id="modalPayer" style="color: var(--tx);">--</span></div>
-        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Nonce:</span><span id="modalNonce" style="color: var(--ac);">--</span></div>
-        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Time:</span><span id="modalTime" style="color: var(--mu);">--</span></div>
-        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Verification:</span><span style="color: var(--ok); font-weight: 700;">ED25519 MATCH ✓</span></div>
+      <div id="merchantReceiptQrWrap" class="hidden" style="margin-bottom: 14px;">
+        <small class="section-label" style="display: block; color: var(--accent-text); margin-bottom: 8px;">Signed Merchant Receipt QR</small>
+        <div id="merchantReceiptQr" class="qr-frame"></div>
+        <small class="section-sub" style="display: block; margin-top: 8px;">Show this receipt QR to the payer so either phone can settle online.</small>
+      </div>
+
+      <div id="receiptUnlockWrap" class="hidden cd-soft" style="margin-bottom: 14px; border-color: var(--warn-border); text-align: left;">
+        <small style="display: block; color: var(--warn); font-weight: 700; margin-bottom: 6px;">Unlock account security to sign receipt QR:</small>
+        <div style="display: flex; gap: 6px;">
+          <input id="receiptUnlockPwd" type="password" autocomplete="current-password" placeholder="Account password" class="mono" style="flex: 1; padding: 8px 10px; font-size: 12px;">
+          <button id="btnUnlockSignReceipt" type="button" class="btn-sub btn-sm">Sign</button>
+        </div>
+        <small id="receiptUnlockMsg" class="mono" style="display: block; margin-top: 4px; color: var(--danger); font-size: 10.5px;"></small>
+      </div>
+
+      <div class="mono" style="text-align: left; border-top: 1px solid var(--border); padding-top: 10px; margin-bottom: 16px; font-size: 12px; display: grid; gap: 5px;">
+        <div class="kv-row"><span class="section-sub">Amount</span><b>₹<span id="modalAmount">0</span></b></div>
+        <div class="kv-row"><span class="section-sub">Payer</span><span id="modalPayer">--</span></div>
+        <div class="kv-row"><span class="section-sub">Nonce</span><span id="modalNonce" style="color: var(--accent-text);">--</span></div>
+        <div class="kv-row"><span class="section-sub">Time</span><span id="modalTime" class="section-sub">--</span></div>
+        <div class="kv-row"><span class="section-sub">Signature</span><span style="color: var(--ok); font-weight: 600;">Ed25519 Match ✓</span></div>
       </div>
 
       <button id="modalNextBtn" type="button" class="btn" style="width: 100%;">SCAN NEXT</button>
     </div>
   </div>
 
-  <!-- ================================================================= -->
-  <!-- APPLICATION ENGINE JAVASCRIPT -->
-  <!-- ================================================================= -->
+  <!-- Transaction Detail Modal -->
+  <div id="txDetailModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="txDetailTitle">
+    <div class="modal-card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h2 id="txDetailTitle" style="font-size: 16px;">Transaction Details</h2>
+        <button type="button" class="btn-icon" id="closeTxDetailBtn" aria-label="Close">✕</button>
+      </div>
+      <div id="txDetailBody" class="mono" style="display: grid; gap: 8px; font-size: 11.5px; word-break: break-word;"></div>
+      <button type="button" class="btn-sub" id="txDetailCloseFooterBtn" style="width: 100%; margin-top: 14px;" data-i18n="close">Close</button>
+    </div>
+  </div>
+
   <script src="/static/js/app.js"></script>
 </body>
 </html>

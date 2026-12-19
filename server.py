@@ -31,6 +31,18 @@ IS_PRODUCTION = os.environ.get("AIRUPI_ENV", "").strip().lower() == "production"
 ALLOW_DEMO_ACCOUNTS = os.environ.get(
     "AIRUPI_DEMO_ACCOUNTS", "0" if IS_PRODUCTION else "1"
 ).strip().lower() in ("1", "true", "yes")
+ALLOW_LEGACY_V1 = os.environ.get(
+    "AIRUPI_ALLOW_LEGACY_V1", "0" if IS_PRODUCTION else "1"
+).strip().lower() in ("1", "true", "yes")
+try:
+    SETTLEMENT_GRACE_SECONDS = max(0, min(3600, int(os.environ.get("AIRUPI_SETTLEMENT_GRACE_SECONDS", "0"))))
+except ValueError:
+    SETTLEMENT_GRACE_SECONDS = 0
+
+CUSTOMER_ROLES = frozenset({"user", "sender", "receiver"})
+NON_WALLET_ROLES = frozenset({"admin", "bank_operator"})
+ASSIGNABLE_ROLES = frozenset({"user", "merchant", "bank_operator"})
+RESERVED_USERNAMES = frozenset({"admin", "root", "system", "bank", "operator"})
 try:
     _raw_init_bal = int(os.environ.get("AIRUPI_INITIAL_BALANCE", "10000"))
 except ValueError:
@@ -58,16 +70,42 @@ PIN_LOCK_SECONDS = 60
 
 
 class SlidingWindowLimiter:
-    """Thread-safe in-memory sliding-window rate limiter for auth endpoints."""
+    """Thread-safe bounded in-memory sliding-window rate limiter for auth endpoints."""
 
-    def __init__(self):
+    def __init__(self, max_keys: int = 2048):
         self._lock = threading.Lock()
         self._buckets = {}
+        self._max_keys = max_keys
+
+    def _prune_locked(self, now: float, window_seconds: int):
+        if len(self._buckets) < self._max_keys:
+            return
+        cutoff = now - max(window_seconds, 60)
+        expired_keys = [k for k, vals in self._buckets.items() if not vals or vals[-1] <= cutoff]
+        for k in expired_keys:
+            self._buckets.pop(k, None)
+        while len(self._buckets) >= self._max_keys:
+            oldest_key = next(iter(self._buckets), None)
+            if oldest_key is None:
+                break
+            self._buckets.pop(oldest_key, None)
+
+    def is_limited(self, key: str, limit: int, window_seconds: int = 60) -> bool:
+        now = time.time()
+        cutoff = now - window_seconds
+        with self._lock:
+            hits = [t for t in self._buckets.get(key, []) if t > cutoff]
+            if hits:
+                self._buckets[key] = hits
+            else:
+                self._buckets.pop(key, None)
+            return len(hits) >= limit
 
     def allow(self, key: str, limit: int, window_seconds: int = 60) -> bool:
         now = time.time()
         cutoff = now - window_seconds
         with self._lock:
+            self._prune_locked(now, window_seconds)
             hits = [t for t in self._buckets.get(key, []) if t > cutoff]
             if len(hits) >= limit:
                 self._buckets[key] = hits
@@ -75,6 +113,10 @@ class SlidingWindowLimiter:
             hits.append(now)
             self._buckets[key] = hits
             return True
+
+    def reset(self, key: str):
+        with self._lock:
+            self._buckets.pop(key, None)
 
 
 _RATE_LIMITER = SlidingWindowLimiter()
@@ -334,6 +376,23 @@ def init_sync_db():
         c.execute("ALTER TABLE users ADD COLUMN flagged_at INTEGER")
     if "offline_limit" not in user_cols:
         c.execute(f"ALTER TABLE users ADD COLUMN offline_limit INTEGER NOT NULL DEFAULT {OFFLINE_SPENDING_LIMIT}")
+    if "account_status" not in user_cols:
+        c.execute("ALTER TABLE users ADD COLUMN account_status TEXT NOT NULL DEFAULT 'active'")
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS merchant_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            business_name TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            created_at INTEGER NOT NULL,
+            reviewed_by INTEGER REFERENCES users(id),
+            reviewed_at INTEGER,
+            review_note TEXT
+        )
+    """)
+    c.execute("CREATE INDEX IF NOT EXISTS idx_merchant_requests_status ON merchant_requests(status)")
 
     lock_cols = {row[1] for row in c.execute("PRAGMA table_info(pending_payment_locks)").fetchall()}
     if "state" not in lock_cols:
@@ -370,6 +429,7 @@ def init_sync_db():
         existing_users = set(row[0] for row in c.execute("SELECT username FROM users").fetchall())
         demo_accounts = [
             ("admin", "admin123", "NPCI Switch Admin", "admin@airupi", "admin", 0),
+            ("bank", "bank123", "Demo Bank Operator", "bank@airupi", "bank_operator", 0),
             ("sender", "sender123", "Aarav Sharma (Sender)", "sender@airupi", "sender", 15000),
             ("receiver", "receiver123", "Priya Patel (Receiver)", "receiver@airupi", "receiver", 5000),
             ("merchant", "merchant123", "Kiran Supermarket", "merchant@airupi", "merchant", 50000),
@@ -633,8 +693,10 @@ def process_settlements(conn=None):
               AND p.timestamp = m.timestamp
               AND p.signature = m.signature
               AND sender.id <> recipient.id
-              AND sender.role <> 'admin'
-              AND recipient.role <> 'admin'
+              AND sender.role NOT IN ('admin', 'bank_operator')
+              AND recipient.role NOT IN ('admin', 'bank_operator')
+              AND COALESCE(sender.account_status, 'active') = 'active'
+              AND COALESCE(recipient.account_status, 'active') = 'active'
               AND (existing_s.status IS NULL OR existing_s.status NOT IN ('settled', 'conflict', 'double_spend', 'expired', 'cancelled', 'rejected_superseded'))
             ORDER BY p.id ASC
         """
@@ -799,10 +861,12 @@ def get_current_user(conn=None):
             conn = get_db()
             close_after = True
         row = conn.execute(
-            "SELECT id, username, name, vpa, role, balance, pub_key, key_bound FROM users WHERE id = ?",
+            "SELECT id, username, name, vpa, role, balance, pub_key, key_bound, COALESCE(account_status, 'active') AS account_status FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
-        return dict(row) if row else None
+        if not row or row["account_status"] != "active":
+            return None
+        return dict(row)
     finally:
         if close_after and conn is not None:
             try:
@@ -846,7 +910,7 @@ def auth_register():
         return jsonify(error="Name must be 2-60 safe characters"), 400
     if not username or len(username) < 3 or len(username) > 30 or not username.isascii() or not username.replace("_", "").isalnum():
         return jsonify(error="Username must be 3-30 ASCII alphanumeric characters"), 400
-    if username in ("admin", "root", "system"):
+    if username in RESERVED_USERNAMES:
         return jsonify(error="This username is reserved"), 400
     if not password or len(password) < 6 or len(password) > 128:
         return jsonify(error="Password must be between 6 and 128 characters"), 400
@@ -927,6 +991,7 @@ def auth_register():
         "has_upi_pin": bool(upi_pin_hash),
         "is_flagged": False,
         "offline_limit": OFFLINE_SPENDING_LIMIT,
+        "account_status": "active",
     }
     return jsonify(
         status="ok",
@@ -1016,6 +1081,9 @@ def auth_login():
     ip_addr = request.remote_addr or "local"
     if not _RATE_LIMITER.allow(f"login_ip:{ip_addr}", limit=120, window_seconds=60):
         return jsonify(error="Too many login requests. Please retry shortly."), 429
+    fail_key = f"login_fail:{ip_addr}:{username.lower()}"
+    if _RATE_LIMITER.is_limited(fail_key, limit=10, window_seconds=60):
+        return jsonify(error="Account login temporarily locked after repeated failures. Try again in 60 seconds."), 429
 
     conn = get_db()
     user_row = conn.execute(
@@ -1025,11 +1093,18 @@ def auth_login():
     conn.close()
 
     if not user_row or not check_password_hash(user_row["password_hash"], password):
-        if not _RATE_LIMITER.allow(f"login_fail:{ip_addr}:{username.lower()}", limit=10, window_seconds=60):
-            return jsonify(error="Too many failed login attempts. Try again in 60 seconds."), 429
+        _RATE_LIMITER.allow(fail_key, limit=10, window_seconds=60)
         safe_uname = "".join(c for c in username[:40] if ord(c) >= 32)
         log_audit("LOGIN_FAILED", f"Invalid credentials for '{safe_uname}'")
+        if _RATE_LIMITER.is_limited(fail_key, limit=10, window_seconds=60):
+            return jsonify(error="Too many failed login attempts. Try again in 60 seconds."), 429
         return jsonify(error="Invalid username or password"), 401
+
+    acct_status = user_row["account_status"] if "account_status" in user_row.keys() and user_row["account_status"] else "active"
+    if acct_status != "active":
+        log_audit("LOGIN_SUSPENDED_BLOCKED", f"Blocked login for suspended account '{user_row['username']}'", user_row["id"], user_row["username"])
+        return jsonify(error="This account has been suspended by an administrator."), 403
+    _RATE_LIMITER.reset(fail_key)
 
     session.clear()
     session["user_id"] = user_row["id"]
@@ -1051,6 +1126,7 @@ def auth_login():
         "has_upi_pin": bool(user_row["upi_pin_hash"]),
         "is_flagged": bool(user_row["is_flagged"]),
         "offline_limit": user_row["offline_limit"] or OFFLINE_SPENDING_LIMIT,
+        "account_status": acct_status,
     }
     if ALLOW_DEMO_ACCOUNTS and user_row["username"] in ("admin", "sender", "receiver", "merchant", "rishi"):
         try:
@@ -1102,6 +1178,35 @@ def auth_set_pin():
     finally:
         conn.close()
     return jsonify(status="ok", has_upi_pin=True)
+
+
+@app.route("/api/auth/change-password", methods=["POST"])
+def auth_change_password():
+    """Change authenticated user's password after current-password verification."""
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    data = request.get_json(silent=True) or {}
+    current_pwd = (data.get("current_password") or "").strip() if isinstance(data.get("current_password"), str) else ""
+    new_pwd = (data.get("new_password") or "").strip() if isinstance(data.get("new_password"), str) else ""
+    if not current_pwd or not new_pwd or len(new_pwd) < 6 or len(new_pwd) > 128:
+        return jsonify(error="Current password and new password (6-128 characters) are required"), 400
+    if current_pwd == new_pwd:
+        return jsonify(error="New password must differ from current password"), 400
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if not row or not check_password_hash(row["password_hash"], current_pwd):
+            conn.rollback()
+            log_audit("PASSWORD_CHANGE_DENIED", f"Invalid current password for {user['username']}", user["id"], user["username"])
+            return jsonify(error="Current password is incorrect"), 403
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(new_pwd), user["id"]))
+        log_audit("PASSWORD_CHANGED", f"Account password rotated for {user['username']}", user["id"], user["username"], conn=conn)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify(status="ok")
 
 @app.route("/api/auth/logout", methods=["POST"])
 def auth_logout():
@@ -1155,7 +1260,7 @@ def merchants_lookup():
     conn = get_db()
     try:
         row = conn.execute(
-            "SELECT name, vpa, role, pub_key FROM users WHERE LOWER(vpa) = LOWER(?) AND role != 'admin'",
+            "SELECT name, vpa, role, pub_key FROM users WHERE LOWER(vpa) = LOWER(?) AND role NOT IN ('admin', 'bank_operator') AND COALESCE(account_status, 'active') = 'active'",
             (vpa,),
         ).fetchone()
     finally:
@@ -1181,8 +1286,8 @@ def wallet_balance_pin():
     user = get_current_user()
     if not user:
         return jsonify(error="Unauthenticated"), 401
-    if user["role"] == "admin":
-        return jsonify(error="Forbidden: Admin accounts do not hold payment wallets"), 403
+    if user["role"] in NON_WALLET_ROLES:
+        return jsonify(error="Forbidden: Operator/admin accounts do not hold payment wallets"), 403
     data = request.get_json(silent=True) or {}
     upi_pin = (data.get("upi_pin") or "").strip() if isinstance(data.get("upi_pin"), str) else ""
     conn = get_db()
@@ -1232,7 +1337,7 @@ def auth_users_public():
         return jsonify(error="Unauthenticated"), 401
     conn = get_db()
     rows = conn.execute(
-        "SELECT name, vpa, role FROM users WHERE role != 'admin' ORDER BY id ASC"
+        "SELECT name, vpa, role FROM users WHERE role NOT IN ('admin', 'bank_operator') AND COALESCE(account_status, 'active') = 'active' ORDER BY id ASC"
     ).fetchall()
     conn.close()
     return jsonify(users=[dict(r) for r in rows])
@@ -1428,9 +1533,13 @@ def user_transactions():
             ).fetchall()
         ]
 
-        settlement_map = {
-            (r["pub_key"], r["nonce"]): r["status"]
-            for r in cur.execute("SELECT pub_key, nonce, status FROM settlements").fetchall()
+        settlement_rows = {
+            (r["pub_key"], r["nonce"]): dict(r)
+            for r in cur.execute("SELECT pub_key, nonce, status, failure_reason, settled_by_role, settled_at, tx_id, receipt_json FROM settlements").fetchall()
+        }
+        lock_rows_meta = {
+            (r["pub_key"], r["nonce"]): dict(r)
+            for r in cur.execute("SELECT pub_key, nonce, state, expires_at, merchant_receipt_json, release_reason, tx_id FROM pending_payment_locks").fetchall()
         }
         payer_map = {
             (r["pub_key"], r["nonce"]): r
@@ -1450,8 +1559,16 @@ def user_transactions():
             seen.add(key)
             p_obs = payer_map.get(key)
             m_obs = merchant_map.get(key)
-            if key in settlement_map:
-                tx["status"] = settlement_map[key]
+            s_meta = settlement_rows.get(key)
+            l_meta = lock_rows_meta.get(key)
+            if s_meta:
+                tx["status"] = s_meta["status"]
+                if s_meta.get("failure_reason"):
+                    tx["failure_reason"] = s_meta["failure_reason"]
+                if s_meta.get("settled_by_role"):
+                    tx["settled_by_role"] = s_meta["settled_by_role"]
+                if s_meta.get("settled_at"):
+                    tx["settled_at"] = s_meta["settled_at"]
             elif p_obs and m_obs:
                 same_obs = all(
                     p_obs[k] == m_obs[k] for k in ("payer", "payee", "amount", "timestamp", "signature")
@@ -1463,6 +1580,17 @@ def user_transactions():
                 tx["status"] = "awaiting_payer"
             else:
                 tx["status"] = "pending"
+            if l_meta:
+                if l_meta.get("state"):
+                    tx["state"] = l_meta["state"]
+                if l_meta.get("expires_at"):
+                    tx["exp"] = l_meta["expires_at"]
+                if l_meta.get("merchant_receipt_json"):
+                    tx["has_receipt"] = True
+                if l_meta.get("release_reason") and not tx.get("failure_reason"):
+                    tx["release_reason"] = l_meta["release_reason"]
+            if s_meta and s_meta.get("receipt_json"):
+                tx["has_receipt"] = True
             all_txs.append(tx)
 
         pending_lock = get_active_pending_lock(conn, user["id"], vpa)
@@ -1509,8 +1637,8 @@ def payments_pending_status():
     user = get_current_user()
     if not user:
         return jsonify(error="Unauthenticated"), 401
-    if user["role"] == "admin":
-        return jsonify(error="Forbidden: Admin accounts cannot hold payment locks"), 403
+    if user["role"] in NON_WALLET_ROLES:
+        return jsonify(error="Forbidden: Operator/admin accounts cannot hold payment locks"), 403
 
     conn = get_db()
     try:
@@ -1540,8 +1668,8 @@ def payments_acquire_pending_lock():
     user = get_current_user()
     if not user:
         return jsonify(error="Unauthenticated"), 401
-    if user["role"] == "admin":
-        return jsonify(error="Forbidden: Admin accounts cannot originate payments"), 403
+    if user["role"] in NON_WALLET_ROLES:
+        return jsonify(error="Forbidden: Operator/admin accounts cannot originate payments"), 403
 
     data = request.get_json(silent=True) or {}
     rec = data.get("voucher")
@@ -1679,8 +1807,8 @@ def payments_reserve():
     user = get_current_user()
     if not user:
         return jsonify(error="Unauthenticated"), 401
-    if user["role"] == "admin":
-        return jsonify(error="Forbidden: Admin accounts cannot originate payments"), 403
+    if user["role"] in NON_WALLET_ROLES:
+        return jsonify(error="Forbidden: Operator/admin accounts cannot originate payments"), 403
 
     data = request.get_json(silent=True) or {}
     rec = data.get("voucher")
@@ -1909,8 +2037,8 @@ def settlement_submit_package():
     user = get_current_user()
     if not user:
         return jsonify(error="Unauthenticated"), 401
-    if user["role"] == "admin":
-        return jsonify(error="Forbidden: Admin accounts cannot submit user settlements"), 403
+    if user["role"] in NON_WALLET_ROLES:
+        return jsonify(error="Forbidden: Operator/admin accounts cannot submit user settlements"), 403
     data = request.get_json(silent=True) or {}
     voucher = data.get("voucher")
     receipt = data.get("receipt")
@@ -2010,8 +2138,8 @@ def settlement_submit_package():
                 conn.commit()
                 return jsonify(status="DOUBLE_SPEND", reason_code="DOUBLE_SPEND", error="Double-spend conflict detected"), 409
 
-        # Enforce voucher expiry independently on the bank server
-        if voucher.get("v") == "2" and now > voucher["exp"]:
+        # Enforce voucher expiry independently on the bank server (optional bounded grace window; default 0)
+        if voucher.get("v") == "2" and now > voucher["exp"] + SETTLEMENT_GRACE_SECONDS:
             conn.execute(
                 """
                 INSERT INTO settlements (
@@ -2163,8 +2291,129 @@ def settlement_process():
         conn.close()
 
 # ---------------------------------------------------------------------------
-# Admin API
+# Merchant Enrollment Request API (Authenticated Customers)
 # ---------------------------------------------------------------------------
+@app.route("/api/merchant/request", methods=["POST"])
+def merchant_request_create():
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    if user["role"] in NON_WALLET_ROLES:
+        return jsonify(error="Operator/admin accounts cannot request merchant status"), 403
+    if user["role"] == "merchant":
+        return jsonify(error="Account is already a merchant"), 409
+    data = request.get_json(silent=True) or {}
+    biz_name = (data.get("business_name") or "").strip() if isinstance(data.get("business_name"), str) else ""
+    reason = (data.get("reason") or "").strip() if isinstance(data.get("reason"), str) else ""
+    if not biz_name or len(biz_name) < 2 or len(biz_name) > 80 or any(ord(c) < 32 or c in "<>" for c in biz_name):
+        return jsonify(error="Business name must be 2-80 safe characters"), 400
+    if len(reason) > 240 or any(ord(c) < 32 or c in "<>" for c in reason):
+        return jsonify(error="Note must be at most 240 safe characters"), 400
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT id, status FROM merchant_requests WHERE user_id = ? AND status = 'pending'",
+            (user["id"],),
+        ).fetchone()
+        if existing:
+            conn.rollback()
+            return jsonify(error="A merchant upgrade request is already pending admin review"), 409
+        now = int(time.time())
+        cur = conn.execute(
+            "INSERT INTO merchant_requests (user_id, business_name, reason, status, created_at) VALUES (?, ?, ?, 'pending', ?)",
+            (user["id"], biz_name, reason or "Requested via Profile", now),
+        )
+        req_id = cur.lastrowid
+        log_audit("MERCHANT_REQUEST_SUBMITTED", f"{user['username']} requested merchant role ({biz_name})", user["id"], user["username"], conn=conn)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify(status="ok", request={"id": req_id, "business_name": biz_name, "status": "pending", "created_at": now}), 201
+
+
+@app.route("/api/merchant/request/me", methods=["GET"])
+def merchant_request_me():
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT id, business_name, reason, status, created_at, reviewed_at, review_note FROM merchant_requests WHERE user_id = ? ORDER BY id DESC LIMIT 10",
+            (user["id"],),
+        ).fetchall()
+    finally:
+        conn.close()
+    return jsonify(status="ok", requests=[dict(r) for r in rows])
+
+
+# ---------------------------------------------------------------------------
+# Admin API (Strictly role == 'admin')
+# ---------------------------------------------------------------------------
+@app.route("/api/admin/overview", methods=["GET"])
+def admin_overview():
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    if user["role"] != "admin":
+        log_audit("ADMIN_ACCESS_DENIED", f"Non-admin {user['username']} attempted /api/admin/overview", user["id"], user["username"])
+        return jsonify(error="Forbidden: Admin access required"), 403
+
+    conn = get_db()
+    try:
+        role_rows = conn.execute("SELECT role, COUNT(*) as c FROM users GROUP BY role").fetchall()
+        role_counts = {r["role"]: r["c"] for r in role_rows}
+        total_users = sum(role_counts.values())
+        customers = sum(role_counts.get(r, 0) for r in CUSTOMER_ROLES)
+        merchants = role_counts.get("merchant", 0)
+        operators = role_counts.get("bank_operator", 0)
+        admins = role_counts.get("admin", 0)
+        flagged_users = conn.execute("SELECT COUNT(*) FROM users WHERE is_flagged = 1").fetchone()[0]
+        suspended_users = conn.execute("SELECT COUNT(*) FROM users WHERE COALESCE(account_status, 'active') != 'active'").fetchone()[0]
+        sett_rows = conn.execute("SELECT status, COUNT(*) as c, COALESCE(SUM(amount_rupees), 0) as vol FROM settlements GROUP BY status").fetchall()
+        sett_counts = {r["status"]: r["c"] for r in sett_rows}
+        settled_vol = sum(r["vol"] for r in sett_rows if r["status"] == "settled")
+        pending_locks = conn.execute("SELECT COUNT(*) FROM pending_payment_locks WHERE status = 'PENDING'").fetchone()[0]
+        pending_mreq = conn.execute("SELECT COUNT(*) FROM merchant_requests WHERE status = 'pending'").fetchone()[0]
+        total_obs = conn.execute("SELECT (SELECT COUNT(*) FROM payer_transactions) + (SELECT COUNT(*) FROM merchant_transactions)").fetchone()[0]
+        journal_mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+        recent_audit = [dict(r) for r in conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 20").fetchall()]
+    finally:
+        conn.close()
+    return jsonify(
+        status="ok",
+        metrics={
+            "total_users": total_users,
+            "customers": customers,
+            "merchants": merchants,
+            "bank_operators": operators,
+            "admins": admins,
+            "flagged_users": flagged_users,
+            "suspended_users": suspended_users,
+            "total_observations": total_obs,
+            "settled": sett_counts.get("settled", 0),
+            "settled_volume": settled_vol,
+            "pending": pending_locks,
+            "failed": sett_counts.get("failed_insufficient_funds", 0) + sett_counts.get("expired", 0) + sett_counts.get("cancelled", 0),
+            "conflicts": sett_counts.get("conflict", 0) + sett_counts.get("double_spend", 0),
+            "pending_merchant_requests": pending_mreq,
+        },
+        health={
+            "database": "ok",
+            "journal_mode": journal_mode,
+            "demo_mode": ALLOW_DEMO_ACCOUNTS,
+            "legacy_v1_allowed": ALLOW_LEGACY_V1,
+            "voucher_expiry_seconds": VOUCHER_EXPIRY_SECONDS,
+            "per_voucher_cap": OFFLINE_PER_VOUCHER_CAP,
+            "offline_limit": OFFLINE_SPENDING_LIMIT,
+            "settlement_grace_seconds": SETTLEMENT_GRACE_SECONDS,
+            "server_time": int(time.time()),
+        },
+        recent_audit=recent_audit,
+    )
+
+
 @app.route("/api/admin/users", methods=["GET"])
 def admin_users():
     user = get_current_user()
@@ -2174,9 +2423,184 @@ def admin_users():
         return jsonify(error="Forbidden: Admin access required"), 403
 
     conn = get_db()
-    rows = conn.execute("SELECT id, username, name, vpa, role, balance, pub_key, key_bound, is_flagged, flag_reason, offline_limit, created_at FROM users ORDER BY id ASC").fetchall()
+    rows = conn.execute(
+        "SELECT id, username, name, vpa, role, balance, pub_key, key_bound, is_flagged, flag_reason, offline_limit, COALESCE(account_status, 'active') AS account_status, created_at FROM users ORDER BY id ASC"
+    ).fetchall()
     conn.close()
     return jsonify(status="ok", users=[dict(r) for r in rows])
+
+
+@app.route("/api/admin/users/<int:target_id>/status", methods=["POST"])
+def admin_update_user_status(target_id: int):
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    if user["role"] != "admin":
+        log_audit("ADMIN_ACCESS_DENIED", f"Non-admin {user['username']} attempted status change", user["id"], user["username"])
+        return jsonify(error="Forbidden: Admin access required"), 403
+    if target_id == user["id"]:
+        return jsonify(error="Cannot suspend your own administrator account"), 400
+    data = request.get_json(silent=True) or {}
+    new_status = (data.get("account_status") or "").strip().lower()
+    if new_status not in ("active", "suspended"):
+        return jsonify(error="account_status must be 'active' or 'suspended'"), 400
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        target = conn.execute("SELECT id, username, role FROM users WHERE id = ?", (target_id,)).fetchone()
+        if not target:
+            conn.rollback()
+            return jsonify(error="User not found"), 404
+        if target["role"] == "admin":
+            conn.rollback()
+            return jsonify(error="Cannot suspend another administrator account"), 403
+        conn.execute("UPDATE users SET account_status = ? WHERE id = ?", (new_status, target_id))
+        log_audit("ADMIN_USER_STATUS_UPDATED", f"Set {target['username']} status={new_status}", user["id"], user["username"], conn=conn)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify(status="ok", user_id=target_id, account_status=new_status)
+
+
+@app.route("/api/admin/users/<int:target_id>/role", methods=["POST"])
+def admin_update_user_role(target_id: int):
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    if user["role"] != "admin":
+        log_audit("ADMIN_ACCESS_DENIED", f"Non-admin {user['username']} attempted role change", user["id"], user["username"])
+        return jsonify(error="Forbidden: Admin access required"), 403
+    if target_id == user["id"]:
+        return jsonify(error="Cannot change your own administrator role"), 400
+    data = request.get_json(silent=True) or {}
+    new_role = (data.get("role") or "").strip().lower()
+    if new_role not in ASSIGNABLE_ROLES:
+        return jsonify(error="Role must be one of: user, merchant, bank_operator"), 400
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        target = conn.execute("SELECT id, username, role FROM users WHERE id = ?", (target_id,)).fetchone()
+        if not target:
+            conn.rollback()
+            return jsonify(error="User not found"), 404
+        if target["role"] == "admin":
+            conn.rollback()
+            return jsonify(error="Cannot demote administrator accounts via API"), 403
+        conn.execute("UPDATE users SET role = ? WHERE id = ?", (new_role, target_id))
+        log_audit("ADMIN_USER_ROLE_UPDATED", f"Changed {target['username']} role {target['role']} -> {new_role}", user["id"], user["username"], conn=conn)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify(status="ok", user_id=target_id, role=new_role)
+
+
+@app.route("/api/admin/users/<int:target_id>/flag", methods=["POST"])
+def admin_update_user_flag(target_id: int):
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    if user["role"] != "admin":
+        return jsonify(error="Forbidden: Admin access required"), 403
+    data = request.get_json(silent=True) or {}
+    is_flagged = 1 if bool(data.get("is_flagged")) else 0
+    reason = (data.get("reason") or "").strip()[:200] if isinstance(data.get("reason"), str) else ""
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        target = conn.execute("SELECT id, username FROM users WHERE id = ?", (target_id,)).fetchone()
+        if not target:
+            conn.rollback()
+            return jsonify(error="User not found"), 404
+        conn.execute(
+            "UPDATE users SET is_flagged = ?, flag_reason = ?, flagged_at = ? WHERE id = ?",
+            (is_flagged, (reason or "Reviewed by admin") if is_flagged else None, int(time.time()) if is_flagged else None, target_id),
+        )
+        log_audit("ADMIN_RISK_FLAG_UPDATED", f"Set {target['username']} is_flagged={is_flagged} ({reason or 'cleared'})", user["id"], user["username"], conn=conn)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify(status="ok", user_id=target_id, is_flagged=bool(is_flagged))
+
+
+@app.route("/api/admin/merchant-requests", methods=["GET"])
+def admin_merchant_requests():
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    if user["role"] != "admin":
+        return jsonify(error="Forbidden: Admin access required"), 403
+    conn = get_db()
+    try:
+        rows = conn.execute("""
+            SELECT mr.id, mr.user_id, u.username, u.vpa, u.name, mr.business_name, mr.reason, mr.status, mr.created_at, mr.reviewed_at, mr.review_note
+            FROM merchant_requests mr
+            JOIN users u ON u.id = mr.user_id
+            ORDER BY CASE WHEN mr.status = 'pending' THEN 0 ELSE 1 END, mr.id DESC
+        """).fetchall()
+    finally:
+        conn.close()
+    return jsonify(status="ok", requests=[dict(r) for r in rows])
+
+
+@app.route("/api/admin/merchant-requests/<int:req_id>/review", methods=["POST"])
+def admin_review_merchant_request(req_id: int):
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    if user["role"] != "admin":
+        return jsonify(error="Forbidden: Admin access required"), 403
+    data = request.get_json(silent=True) or {}
+    decision = (data.get("decision") or "").strip().lower()
+    note = (data.get("note") or "").strip()[:200] if isinstance(data.get("note"), str) else ""
+    if decision not in ("approved", "rejected"):
+        return jsonify(error="decision must be 'approved' or 'rejected'"), 400
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        mr = conn.execute("SELECT mr.*, u.username, u.role FROM merchant_requests mr JOIN users u ON u.id = mr.user_id WHERE mr.id = ?", (req_id,)).fetchone()
+        if not mr:
+            conn.rollback()
+            return jsonify(error="Request not found"), 404
+        if mr["status"] != "pending":
+            conn.rollback()
+            return jsonify(error="Request already reviewed"), 409
+        now = int(time.time())
+        conn.execute(
+            "UPDATE merchant_requests SET status = ?, reviewed_by = ?, reviewed_at = ?, review_note = ? WHERE id = ?",
+            (decision, user["id"], now, note or None, req_id),
+        )
+        if decision == "approved" and mr["role"] not in NON_WALLET_ROLES:
+            conn.execute("UPDATE users SET role = 'merchant' WHERE id = ?", (mr["user_id"],))
+        log_audit("ADMIN_MERCHANT_REQUEST_REVIEWED", f"{decision.upper()} merchant request #{req_id} for {mr['username']}", user["id"], user["username"], conn=conn)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify(status="ok", request_id=req_id, decision=decision)
+
+
+@app.route("/api/admin/transactions", methods=["GET"])
+def admin_transactions():
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    if user["role"] != "admin":
+        return jsonify(error="Forbidden: Admin access required"), 403
+    status_filter = (request.args.get("status") or "").strip().lower()
+    q = (request.args.get("q") or "").strip().lower()
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT id, tx_id, payer_vpa, payee_vpa, amount_rupees, nonce, status, settled_by_role, settled_at, failure_reason, receipt_json IS NOT NULL AS has_receipt FROM settlements ORDER BY id DESC LIMIT 200"
+        ).fetchall()
+        items = [dict(r) for r in rows]
+        if status_filter and status_filter != "all":
+            items = [i for i in items if (i["status"] or "").lower() == status_filter]
+        if q:
+            items = [i for i in items if q in (i["payer_vpa"] or "").lower() or q in (i["payee_vpa"] or "").lower() or q in (i["tx_id"] or "").lower()]
+    finally:
+        conn.close()
+    return jsonify(status="ok", transactions=items)
+
 
 @app.route("/api/admin/audit", methods=["GET"])
 def admin_audit():
@@ -2190,6 +2614,151 @@ def admin_audit():
     rows = conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 200").fetchall()
     conn.close()
     return jsonify(status="ok", audit_logs=[dict(r) for r in rows])
+
+
+# ---------------------------------------------------------------------------
+# Simulated Bank Operator API (Strictly role == 'bank_operator')
+# Cannot forge vouchers/receipts, bypass PIN, or arbitrarily edit balances.
+# ---------------------------------------------------------------------------
+def _require_bank_operator():
+    user = get_current_user()
+    if not user:
+        return None, (jsonify(error="Unauthenticated"), 401)
+    if user["role"] != "bank_operator":
+        log_audit("BANK_ACCESS_DENIED", f"Non-operator {user['username']} ({user['role']}) attempted bank endpoint", user["id"], user["username"])
+        return None, (jsonify(error="Forbidden: Bank operator access required"), 403)
+    return user, None
+
+
+@app.route("/api/bank/overview", methods=["GET"])
+def bank_overview():
+    user, err = _require_bank_operator()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        sett_rows = conn.execute("SELECT status, COUNT(*) as c, COALESCE(SUM(amount_rupees), 0) as vol FROM settlements GROUP BY status").fetchall()
+        counts = {r["status"]: r["c"] for r in sett_rows}
+        settled_vol = sum(r["vol"] for r in sett_rows if r["status"] == "settled")
+        pending_locks = conn.execute("SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM pending_payment_locks WHERE status = 'PENDING'").fetchone()
+        recent_setts = [dict(r) for r in conn.execute(
+            "SELECT id, tx_id, payer_vpa, payee_vpa, amount_rupees, nonce, status, settled_by_role, settled_at, failure_reason, receipt_json IS NOT NULL AS has_receipt FROM settlements ORDER BY id DESC LIMIT 15"
+        ).fetchall()]
+        payer_only = conn.execute("""
+            SELECT COUNT(*) FROM payer_transactions p
+            LEFT JOIN merchant_transactions m ON p.pub_key = m.pub_key AND p.nonce = m.nonce
+            WHERE m.id IS NULL
+        """).fetchone()[0]
+        merchant_only = conn.execute("""
+            SELECT COUNT(*) FROM merchant_transactions m
+            LEFT JOIN payer_transactions p ON p.pub_key = m.pub_key AND p.nonce = m.nonce
+            WHERE p.id IS NULL
+        """).fetchone()[0]
+    finally:
+        conn.close()
+    return jsonify(
+        status="ok",
+        simulated_bank=True,
+        bank_name="Air-UPI Simulated Demo Bank Switch",
+        operator={"username": user["username"], "name": user["name"], "vpa": user["vpa"]},
+        metrics={
+            "settled": counts.get("settled", 0),
+            "settled_volume": settled_vol,
+            "pending_locks": pending_locks[0],
+            "pending_volume": pending_locks[1],
+            "failed": counts.get("failed_insufficient_funds", 0) + counts.get("expired", 0) + counts.get("cancelled", 0),
+            "conflicts": counts.get("conflict", 0) + counts.get("double_spend", 0),
+            "awaiting_recipient_obs": payer_only,
+            "awaiting_payer_obs": merchant_only,
+        },
+        recent_settlements=recent_setts,
+    )
+
+
+@app.route("/api/bank/settlements", methods=["GET"])
+def bank_settlements():
+    user, err = _require_bank_operator()
+    if err:
+        return err
+    status_filter = (request.args.get("status") or "all").strip().lower()
+    q = (request.args.get("q") or "").strip().lower()
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT id, tx_id, payer_vpa, payee_vpa, amount_rupees, nonce, status, settled_by_role, settled_at, retry_count, failure_reason, receipt_json IS NOT NULL AS has_receipt FROM settlements ORDER BY id DESC LIMIT 250"
+        ).fetchall()
+        pending_rows = conn.execute(
+            "SELECT id, tx_id, payer_vpa, payee_vpa, amount AS amount_rupees, nonce, state AS status, created_at, expires_at, merchant_receipt_json IS NOT NULL AS has_receipt FROM pending_payment_locks WHERE status = 'PENDING' ORDER BY id DESC LIMIT 100"
+        ).fetchall()
+    finally:
+        conn.close()
+    items = [dict(r) for r in rows]
+    pending_items = [dict(r) for r in pending_rows]
+    if status_filter == "pending":
+        items = pending_items
+    elif status_filter != "all":
+        items = [i for i in items if (i["status"] or "").lower() == status_filter]
+    if q:
+        items = [i for i in items if q in (i.get("payer_vpa") or "").lower() or q in (i.get("payee_vpa") or "").lower() or q in (i.get("tx_id") or "").lower()]
+    return jsonify(status="ok", simulated_bank=True, settlements=items, pending_queue=pending_items)
+
+
+@app.route("/api/bank/reconciliation", methods=["GET"])
+def bank_reconciliation():
+    user, err = _require_bank_operator()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        payer = {(r["pub_key"], r["nonce"]): r for r in conn.execute("SELECT * FROM payer_transactions")}
+        merchant = {(r["pub_key"], r["nonce"]): r for r in conn.execute("SELECT * FROM merchant_transactions")}
+        setts = {(r["pub_key"], r["nonce"]): r["status"] for r in conn.execute("SELECT pub_key, nonce, status FROM settlements")}
+    finally:
+        conn.close()
+    results = []
+    for pub, nonce in sorted(payer.keys() | merchant.keys()):
+        a, b = payer.get((pub, nonce)), merchant.get((pub, nonce))
+        rec_status = "missing_payer" if not a else "missing_merchant" if not b else "reconciled" if all(a[k] == b[k] for k in ("payer", "payee", "amount", "timestamp", "signature")) else "conflict"
+        results.append({
+            "identity": f"{pub[:14]}...:{nonce}",
+            "payer_vpa": (a or b)["payer"],
+            "payee_vpa": (a or b)["payee"],
+            "amount": (a or b)["amount"],
+            "reconciliation_status": rec_status,
+            "settlement_status": setts.get((pub, nonce), "pending"),
+            "payer_observed": bool(a),
+            "merchant_observed": bool(b),
+        })
+    return jsonify(status="ok", simulated_bank=True, results=results[:250])
+
+
+@app.route("/api/bank/settlement/process", methods=["POST"])
+def bank_settlement_process():
+    user, err = _require_bank_operator()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        process_settlements(conn=conn)
+        log_audit("BANK_SETTLEMENT_RUN", f"Bank operator {user['username']} triggered atomic settlement queue run", user["id"], user["username"])
+        return jsonify(status="ok", simulated_bank=True, message="Atomic settlement queue processed.")
+    finally:
+        conn.close()
+
+
+@app.route("/api/bank/audit", methods=["GET"])
+def bank_audit():
+    user, err = _require_bank_operator()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT id, timestamp, username, action, details FROM audit_logs WHERE action LIKE '%SETTLE%' OR action LIKE '%RESERVATION%' OR action LIKE '%DOUBLE_SPEND%' OR action LIKE '%VOUCHER%' OR action LIKE '%BANK%' ORDER BY id DESC LIMIT 150"
+        ).fetchall()
+    finally:
+        conn.close()
+    return jsonify(status="ok", simulated_bank=True, audit_logs=[dict(r) for r in rows])
 
 # ---------------------------------------------------------------------------
 # Cryptographic Validation & Identity Binding
@@ -2241,6 +2810,8 @@ def validate(rec, conn=None, check_expiry=False):
     if not isinstance(rec, dict) or not required.issubset(rec) or rec["v"] not in ("1", "2"):
         raise ValueError("invalid voucher schema or version")
     is_v2 = rec["v"] == "2"
+    if not is_v2 and not ALLOW_LEGACY_V1:
+        raise ValueError("legacy v1 vouchers are disabled in this environment")
     if is_v2 and "exp" not in rec:
         raise ValueError("v2 voucher requires exp timestamp")
     for field in ("payer", "payee"):
@@ -2284,23 +2855,27 @@ def validate(rec, conn=None, check_expiry=False):
         conn = get_db()
     try:
         payer_row = conn.execute(
-            "SELECT id, vpa, role, balance, pub_key, key_bound FROM users WHERE LOWER(vpa) = LOWER(?)",
+            "SELECT id, vpa, role, balance, pub_key, key_bound, COALESCE(account_status, 'active') AS account_status FROM users WHERE LOWER(vpa) = LOWER(?)",
             (rec["payer"],),
         ).fetchone()
         payee_row = conn.execute(
-            "SELECT id, vpa, role, pub_key FROM users WHERE LOWER(vpa) = LOWER(?)",
+            "SELECT id, vpa, role, pub_key, COALESCE(account_status, 'active') AS account_status FROM users WHERE LOWER(vpa) = LOWER(?)",
             (rec["payee"],),
         ).fetchone()
         if not payer_row:
             raise ValueError(f"unregistered payer identity {rec['payer']}")
-        if payer_row["role"] == "admin":
-            raise ValueError("admin account cannot act as payer")
+        if payer_row["role"] in NON_WALLET_ROLES:
+            raise ValueError("admin or bank operator account cannot act as payer")
+        if payer_row["account_status"] != "active":
+            raise ValueError(f"payer account {rec['payer']} is suspended")
         if payer_row["pub_key"] != rec["pub"]:
             raise ValueError(f"unauthorized public key for registered identity {rec['payer']}")
         if not payee_row:
             raise ValueError(f"unregistered recipient identity {rec['payee']}")
-        if payee_row["role"] == "admin":
-            raise ValueError("admin account cannot receive vouchers")
+        if payee_row["role"] in NON_WALLET_ROLES:
+            raise ValueError("admin or bank operator account cannot receive vouchers")
+        if payee_row["account_status"] != "active":
+            raise ValueError(f"recipient account {rec['payee']} is suspended")
         if payer_row["id"] == payee_row["id"]:
             raise ValueError("payer and recipient cannot be the same account")
         return payer_row, payee_row
@@ -2317,8 +2892,8 @@ def sync(role):
     user = get_current_user()
     if not user:
         return jsonify(error="Unauthenticated"), 401
-    if user["role"] == "admin":
-        return jsonify(error="Forbidden: Admin accounts cannot sync payment vouchers"), 403
+    if user["role"] in NON_WALLET_ROLES:
+        return jsonify(error="Forbidden: Admin/bank operator accounts cannot sync payment vouchers"), 403
 
     raw_body = request.get_data(cache=True)
     if (request.content_length and request.content_length > 100000) or len(raw_body) > 100000:

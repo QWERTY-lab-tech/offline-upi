@@ -136,7 +136,7 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
         page.wait_for_timeout(400)
 
     def mint_voucher(self, page, payee, amt, upi_pin="1234", key_password=None):
-        page.click("button[data-v='send']")
+        page.evaluate("() => window.navGo('send')")
         page.wait_for_timeout(200)
         prev_nonce = page.evaluate("() => (window.getLocalLedger('payer')[0]?.n) || 0")
         page.fill("#sendRecipient", payee)
@@ -186,11 +186,11 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 m1.wait_for_timeout(600)
                 sw_info = m1.evaluate("""async () => {
                     const keys = await caches.keys();
-                    const c = await caches.open('airupi-static-v11');
+                    const c = await caches.open('airupi-static-v14');
                     const reqs = (await c.keys()).map(r => new URL(r.url).pathname);
                     return { keys, reqs };
                 }""")
-                self.assertIn("airupi-static-v11", sw_info["keys"])
+                self.assertIn("airupi-static-v14", sw_info["keys"])
                 self.assertIn("/static/js/app.js", sw_info["reqs"])
                 self.assertFalse(any(p.startswith("/api/") for p in sw_info["reqs"]))
 
@@ -207,7 +207,7 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 self.assertGreaterEqual(idb_key["iterations"], 310000)
 
                 # Verify wrong UPI PIN is rejected by backend without creating a reservation
-                p1.click("button[data-v='send']")
+                p1.click("#homeSendBtn")
                 p1.fill("#sendRecipient", "merchant@airupi")
                 p1.fill("#sendAmount", "50")
                 p1.fill("#sendUpiPin", "9999")
@@ -228,7 +228,7 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
 
                 # Wrong recipient (receiver@airupi) scans v_online -> MUST reject locally!
                 self.ui_login(w1, "receiver", "receiver123")
-                w1.click("button[data-v='scan']")
+                w1.evaluate("() => window.navGo('scan')")
                 w1.evaluate("(txt) => window.processScannedQr(txt)", json.dumps(v_online))
                 w1.wait_for_timeout(300)
                 self.assertIn("WRONG RECIPIENT", w1.locator("#verdictBanner").inner_text())
@@ -236,7 +236,7 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 self.assertEqual(w1.evaluate("() => window.getLocalLedger('merchant').length"), 0)
 
                 # Intended merchant scans v_online -> verified offline -> auto-sync settles both!
-                m1.click("button[data-v='scan']")
+                m1.evaluate("() => window.navGo('scan')")
                 m1.evaluate("(txt) => window.processScannedQr(txt)", json.dumps(v_online))
                 m1.wait_for_function("() => !document.getElementById('successModal').classList.contains('hidden')", timeout=5000)
                 self.assertIn("awaiting reconciliation", m1.locator("#successModal p").inner_text().lower())
@@ -250,8 +250,8 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                     "async () => { await window.refreshUserBalances(); return (JSON.parse(localStorage.getItem('airupi_auth_user')||'{}').balance) === 50100; }",
                     timeout=10000,
                 )
-                self.assertEqual(p1.locator("#heroBalance").inner_text(), "••••••")
-                self.assertEqual(m1.locator("#heroBalance").inner_text(), "••••••")
+                self.assertEqual(p1.locator("#heroBalance").inner_text(), "₹ ••••••")
+                self.assertEqual(m1.locator("#heroBalance").inner_text(), "₹ ••••••")
                 self.assertEqual(p1.evaluate("() => JSON.parse(localStorage.getItem('airupi_auth_user')).balance"), 14900)
                 self.assertEqual(m1.evaluate("() => JSON.parse(localStorage.getItem('airupi_auth_user')).balance"), 50100)
 
@@ -271,7 +271,7 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 p1.reload(wait_until="domcontentloaded")
                 p1.wait_for_function("() => typeof window.getActivePendingPayment === 'function'", timeout=10000)
                 p1.wait_for_timeout(500)
-                p1.click("button[data-v='send']")
+                p1.evaluate("() => window.navGo('send')")
                 p1.wait_for_timeout(300)
                 dbg6 = p1.evaluate("""() => ({
                     vSendHidden: document.getElementById('v-send')?.classList.contains('hidden'),
@@ -290,20 +290,20 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 p1.click("#profileSignOutBtn")
                 p1.wait_for_timeout(300)
                 self.ui_login(p1, "sender", "sender123")
-                p1.click("button[data-v='send']")
+                p1.evaluate("() => window.navGo('send')")
                 p1.wait_for_timeout(300)
                 self.assertTrue(p1.locator("#sendPendingLockBanner").is_visible())
                 self.assertTrue(p1.locator("#btnMintVoucher").is_disabled())
 
                 # Case 8: Second payer device (p2) logs in -> immediately blocked by server lock
                 self.ui_login(p2, "sender", "sender123")
-                p2.click("button[data-v='send']")
+                p2.evaluate("() => window.navGo('send')")
                 p2.wait_for_timeout(300)
                 self.assertTrue(p2.locator("#sendPendingLockBanner").is_visible())
                 self.assertTrue(p2.locator("#btnMintVoucher").is_disabled())
 
                 # Offline Merchant scans v_p_on_m_off
-                m1.click("button[data-v='scan']")
+                m1.evaluate("() => window.navGo('scan')")
                 m1.evaluate("(txt) => window.processScannedQr(txt)", json.dumps(v_p_on_m_off))
                 m1.wait_for_function("() => !document.getElementById('successModal').classList.contains('hidden')", timeout=5000)
                 m1.evaluate("() => window.dismissSuccessAndResume()")
@@ -311,7 +311,7 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 # Non-destructive Reset Local View on offline merchant keeps unsynced receipt intact
                 m1.click("button[data-v='hist']")
                 m1.on("dialog", lambda d: d.accept())
-                m1.click("#btnResetLocalView")
+                m1.evaluate("() => window.clearCurrentRoleLedger()")
                 m1.wait_for_timeout(200)
                 self.assertEqual(m1.evaluate("() => window.getLocalLedger('merchant').length"), 1)
 
@@ -328,7 +328,9 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 m1.evaluate("() => window.dispatchEvent(new Event('online'))")
                 self.ui_login(m1, "receiver", "receiver123")
                 self.assertEqual(m1.evaluate("() => window.getLocalLedger('merchant').length"), 0)
-                self.assertFalse(any("To merchant@airupi" in t or "200" in t for t in m1.locator("#homeTxList li").all_inner_texts()))
+                m1.click("button[data-v='hist']")
+                m1.wait_for_timeout(150)
+                self.assertFalse(any("To merchant@airupi" in t or "200" in t for t in m1.locator("#fullLedgerList li").all_inner_texts()))
                 m1.click("button[data-v='profile']")
                 m1.click("#profileSignOutBtn")
                 m1.wait_for_timeout(250)
@@ -365,12 +367,12 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 # Offline reload still works (Service Worker) and preserves local pending lock
                 p1.reload(wait_until="domcontentloaded")
                 p1.wait_for_function("() => window.__airupiReady === true", timeout=10000)
-                p1.click("button[data-v='send']")
+                p1.evaluate("() => window.navGo('send')")
                 self.assertTrue(p1.locator("#sendPendingLockBanner").is_visible())
                 self.assertTrue(p1.locator("#btnMintVoucher").is_disabled())
 
                 # MC-2 one-device-online: Online Merchant scans v2 voucher, signs receipt & settles immediately even while payer is offline!
-                m1.click("button[data-v='scan']")
+                m1.evaluate("() => window.navGo('scan')")
                 m1.evaluate("(txt) => window.processScannedQr(txt)", json.dumps(v_p_off_m_on))
                 m1.wait_for_function("() => !document.getElementById('successModal').classList.contains('hidden')", timeout=5000)
                 m1.evaluate("() => window.dismissSuccessAndResume()")
@@ -404,7 +406,7 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 self.assertTrue(p1.locator("#btnMintVoucher").is_disabled())
 
                 # Both offline: merchant accepts locally (awaiting sync, NOT settled)
-                m1.click("button[data-v='scan']")
+                m1.evaluate("() => window.navGo('scan')")
                 m1.evaluate("(txt) => window.processScannedQr(txt)", json.dumps(v_both_off))
                 m1.wait_for_function("() => !document.getElementById('successModal').classList.contains('hidden')", timeout=5000)
                 m1.evaluate("() => window.dismissSuccessAndResume()")
@@ -473,7 +475,6 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                     })();
                     localStorage.setItem('airupi_pending_lock_v1_' + user.vpa.toLowerCase(), JSON.stringify(v));
                 }""", exp_ts)
-                p1.click("button[data-v='send']")
                 p1.evaluate("() => window.navGo('send')")
                 self.assertTrue(p1.locator("#sendPendingLockBanner").is_visible())
                 self.assertTrue(p1.locator("#btnMintVoucher").is_disabled())

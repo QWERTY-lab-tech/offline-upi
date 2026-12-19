@@ -1,7 +1,10 @@
-const CACHE_NAME = 'airupi-static-v11';
+const CACHE_NAME = 'airupi-static-v14';
 const ASSETS = [
   '/',
   '/manifest.json',
+  '/static/css/app.css',
+  '/static/js/theme-init.js',
+  '/static/js/i18n.js',
   '/static/js/app.js',
   '/static/js/qrcode.min.js',
   '/static/js/jsQR.min.js',

@@ -4,8 +4,8 @@
   "description": "Offline UPI payments using Ed25519-signed optical QR vouchers",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#090d16",
-  "theme_color": "#38bdf8",
+  "background_color": "#080808",
+  "theme_color": "#f5c542",
   "icons": [
     {
       "src": "/static/icons/icon-192.png",

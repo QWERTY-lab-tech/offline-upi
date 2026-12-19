@@ -240,7 +240,7 @@ class StateMachineMatrixTests(unittest.TestCase):
                 # ----------------------------------------------------------
                 # CASE S: Sender uploads voucher WITHOUT receipt -> stays pending (Uploaded — Awaiting Bank), NEVER settled
                 # ----------------------------------------------------------
-                payer.click("button[data-v='send']")
+                payer.click("#homeSendBtn")
                 payer.fill("#sendRecipient", "Mx_recv@airupi")  # deliberate mixed case like Rjoy@airupi
                 payer.fill("#sendAmount", "100")
                 payer.fill("#sendUpiPin", "1234")
@@ -249,15 +249,15 @@ class StateMachineMatrixTests(unittest.TestCase):
                 payer.wait_for_timeout(400)
                 voucher_1_raw = self.decode_qr(payer, "#qrcode-display")
                 voucher_1 = json.loads(voucher_1_raw)
-                payer.click("button[data-v='home']")
+                payer.click("button[data-v='hist']")
                 payer.wait_for_timeout(300)
-                home_txt = payer.locator("#homeTxList").inner_text()
-                self.assertIn("Uploaded — Awaiting Bank", home_txt)
-                self.assertNotIn("Bank Settled", home_txt)
+                hist_txt = payer.locator("#fullLedgerList").inner_text()
+                self.assertIn("Uploaded — Awaiting Bank", hist_txt)
+                self.assertNotIn("Bank Settled", hist_txt)
                 self.assertEqual(self.db_settlements("mx_sender@airupi"), [])
 
                 # Receiver sees Incoming Payment uploaded by sender AND gets explicit 'Scan Voucher QR' button
-                merch.click("button[data-v='receive']")
+                merch.click("#homeReceiveBtn")
                 merch.wait_for_function("() => document.getElementById('receiveIncomingList')?.innerText.includes('Scan Voucher QR')", timeout=10000)
                 # Clicking #btnReceiveOpenScan clears any stale scan lock & opens scanner
                 merch.click("#btnReceiveOpenScan")
@@ -305,7 +305,7 @@ class StateMachineMatrixTests(unittest.TestCase):
                 merch.evaluate("() => window.dismissSuccessAndResume()")
 
                 # Verify 'Show Receipt QR' button on Receive view re-opens the exact receipt QR!
-                merch.click("button[data-v='receive']")
+                merch.evaluate("() => window.navGo('receive')")
                 merch.wait_for_function("() => document.getElementById('receiveIncomingList')?.innerText.includes('Show Receipt QR')", timeout=5000)
                 merch.locator("#receiveIncomingList button", has_text="Show Receipt QR").first.click()
                 merch.wait_for_function("() => !document.getElementById('successModal').classList.contains('hidden') && !document.getElementById('merchantReceiptQrWrap').classList.contains('hidden')", timeout=5000)
@@ -313,7 +313,7 @@ class StateMachineMatrixTests(unittest.TestCase):
                 merch.evaluate("() => window.dismissSuccessAndResume()")
 
                 # CASE F & G: Sender rejects invalid merchant signature & mismatched tx_id
-                payer.click("button[data-v='scan']")
+                payer.evaluate("() => window.navGo('scan')")
                 payer.evaluate("(t) => window.processScannedQr(t)", json.dumps(dict(receipt_1, sig="A" * 86 + "==")))
                 payer.wait_for_timeout(150)
                 self.assertIn("INVALID MERCHANT RECEIPT SIGNATURE", payer.locator("#verdictBanner").inner_text())
@@ -401,9 +401,9 @@ class StateMachineMatrixTests(unittest.TestCase):
                 payer.evaluate("() => window.refreshUserBalances()")
                 payer.wait_for_timeout(250)
                 self.assertEqual(payer.evaluate("() => window.getLocalLedger('payer')[0].status"), "settled")
-                payer.click("button[data-v='home']")
+                payer.click("button[data-v='hist']")
                 payer.wait_for_timeout(150)
-                self.assertIn("Bank Settled", payer.locator("#homeTxList").inner_text())
+                self.assertIn("Bank Settled", payer.locator("#fullLedgerList").inner_text())
                 payer.unroute("**/api/user/transactions")
 
                 # ----------------------------------------------------------
@@ -412,7 +412,7 @@ class StateMachineMatrixTests(unittest.TestCase):
                 # ----------------------------------------------------------
                 p_ctx.set_offline(True)
                 payer.evaluate("() => window.dispatchEvent(new Event('offline'))")
-                payer.click("button[data-v='send']")
+                payer.evaluate("() => window.navGo('send')")
                 payer.fill("#sendRecipient", "mx_recv@airupi")
                 payer.fill("#sendAmount", "225")
                 payer.fill("#sendUpiPin", "1234")
@@ -425,12 +425,12 @@ class StateMachineMatrixTests(unittest.TestCase):
                 # Receiver reloads while offline (sessionAesKey cleared -> must sign via 'Sign Receipt QR' button!)
                 merch.reload(wait_until="domcontentloaded")
                 merch.wait_for_function("() => window.__airupiReady === true", timeout=10000)
-                merch.click("button[data-v='scan']")
+                merch.evaluate("() => window.navGo('scan')")
                 merch.evaluate("(t) => window.processScannedQr(t)", voucher_2_raw)
                 merch.wait_for_function("() => !document.getElementById('receiptUnlockWrap').classList.contains('hidden')", timeout=5000)
                 # Close modal BEFORE signing to prove Sign Receipt QR button recovers it!
                 merch.evaluate("() => window.dismissSuccessAndResume()")
-                merch.click("button[data-v='receive']")
+                merch.evaluate("() => window.navGo('receive')")
                 merch.wait_for_function("() => document.getElementById('receiveIncomingList')?.innerText.includes('Sign Receipt QR')", timeout=5000)
                 merch.locator("#receiveIncomingList button", has_text="Sign Receipt QR").first.click()
                 merch.wait_for_function("() => !document.getElementById('receiptUnlockWrap').classList.contains('hidden')", timeout=5000)

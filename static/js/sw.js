@@ -1,7 +1,8 @@
-const CACHE_NAME = 'airupi-cache-v4';
+const CACHE_NAME = 'airupi-static-v11';
 const ASSETS = [
   '/',
   '/manifest.json',
+  '/static/js/app.js',
   '/static/js/qrcode.min.js',
   '/static/js/jsQR.min.js',
   '/static/js/nacl-fast.min.js',
@@ -9,7 +10,15 @@ const ASSETS = [
   '/static/icons/icon-512.png'
 ];
 
-// Install: pre-cache core assets
+function isCacheableStaticResponse(response) {
+  if (!response || !response.ok || response.type !== 'basic') return false;
+  const cc = (response.headers.get('Cache-Control') || '').toLowerCase();
+  if (cc.includes('no-store') || cc.includes('private')) return false;
+  if (response.headers.has('Set-Cookie')) return false;
+  return true;
+}
+
+// Install: pre-cache immutable static shell and local scripts
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE_NAME)
@@ -18,53 +27,62 @@ self.addEventListener('install', (e) => {
   );
 });
 
-// Activate: clean up old caches immediately
+// Activate: remove only obsolete Air-UPI static caches; never touch IndexedDB or localStorage
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+        keys
+          .filter((k) => k.startsWith('airupi-') && k !== CACHE_NAME)
+          .map((k) => caches.delete(k))
       )
     ).then(() => self.clients.claim())
   );
 });
 
-// Fetch: network-first for API and HTML navigation, cache-first for static assets
+// Fetch: strict same-origin GET isolation; never cache /api/* or authenticated data
 self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;
 
-  // Never cache API requests or service worker itself
+  // Never cache API endpoints, dynamic user endpoints, or service worker updates
   if (url.pathname.startsWith('/api/') || url.pathname === '/sw.js') {
     return;
   }
 
-  // Network-first for HTML shell navigation requests to prevent serving stale versions
+  // Network-first for static app shell navigation (/) with offline fallback
   if (e.request.mode === 'navigate' || url.pathname === '/') {
     e.respondWith(
       fetch(e.request)
         .then((response) => {
-          if (response.ok) {
+          if (isCacheableStaticResponse(response)) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', clone));
           }
           return response;
         })
-        .catch(() => caches.match(e.request).then((cached) => cached || caches.match('/')))
+        .catch(() => caches.match('/'))
     );
     return;
   }
 
-  // Cache-first for static assets (JS, icons, manifest), falling back to network
+  // Cache-first only for explicit same-origin static assets & manifest
+  const isStaticAsset = url.pathname.startsWith('/static/') || url.pathname === '/manifest.json';
+  if (!isStaticAsset) return;
+
   e.respondWith(
-    caches.match(e.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(e.request).then((response) => {
-        if (response.ok && e.request.method === 'GET') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
-        }
-        return response;
-      });
-    })
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(url.pathname).then((cached) => {
+        if (cached) return cached;
+        return fetch(e.request).then((response) => {
+          if (isCacheableStaticResponse(response)) {
+            const clone = response.clone();
+            cache.put(url.pathname, clone);
+          }
+          return response;
+        });
+      })
+    )
   );
 });

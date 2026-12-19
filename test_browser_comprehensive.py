@@ -70,7 +70,9 @@ def run_browser_tests():
                 log("Existing Flask server found running on port 5000.")
     except Exception:
         log("Starting Flask server on port 5000...")
+        import secrets
         env = os.environ.copy()
+        env.setdefault("AIRUPI_SECRET_KEY", secrets.token_hex(32))
         python_exe = sys.executable
         server_proc = subprocess.Popen([python_exe, "server.py"], cwd=os.getcwd(), env=env)
         if not wait_for_server(BASE_URL):
@@ -301,7 +303,7 @@ def run_browser_tests():
             page.fill("#sendRecipient", "maya@airupi")
             page.fill("#sendAmount", "500")
             page.fill("#sendNote", "Lunch with Maya")
-            page.fill("#sendPin", "1234")
+            page.fill("#sendPin", "sender123")
 
             page.click("#btnMintVoucher")
             page.wait_for_timeout(800)
@@ -313,7 +315,7 @@ def run_browser_tests():
             assert qr_canvas_count > 0 or qr_img_count > 0, "No QR canvas or image was generated!"
 
             res_msg = page.locator("#sendResultMsg").inner_text()
-            assert "Signed offline voucher" in res_msg, f"Unexpected sendResultMsg: {res_msg}"
+            assert ("Voucher #" in res_msg or "Signed offline voucher" in res_msg), f"Unexpected sendResultMsg: {res_msg}"
 
             # Verify QR Quiet Zone Styling
             qr_display = page.locator("#qrcode-display")

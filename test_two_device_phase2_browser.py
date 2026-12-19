@@ -135,13 +135,15 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
         )
         page.wait_for_timeout(400)
 
-    def mint_voucher(self, page, payee, amt, password):
+    def mint_voucher(self, page, payee, amt, upi_pin="1234", key_password=None):
         page.click("button[data-v='send']")
         page.wait_for_timeout(200)
         prev_nonce = page.evaluate("() => (window.getLocalLedger('payer')[0]?.n) || 0")
         page.fill("#sendRecipient", payee)
         page.fill("#sendAmount", str(amt))
-        page.fill("#sendPin", password)
+        page.fill("#sendUpiPin", upi_pin)
+        if key_password and page.locator("#sendKeyPasswordWrap").is_visible():
+            page.fill("#sendKeyPassword", key_password)
         page.click("#btnMintVoucher")
         page.wait_for_function(
             f"() => ((window.getLocalLedger('payer')[0]?.n) || 0) > {prev_nonce} && !document.getElementById('voucherQrContainer')?.classList.contains('hidden') && !document.getElementById('sendPendingLockBanner')?.classList.contains('hidden')",
@@ -184,11 +186,11 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 m1.wait_for_timeout(600)
                 sw_info = m1.evaluate("""async () => {
                     const keys = await caches.keys();
-                    const c = await caches.open('airupi-static-v5');
+                    const c = await caches.open('airupi-static-v11');
                     const reqs = (await c.keys()).map(r => new URL(r.url).pathname);
                     return { keys, reqs };
                 }""")
-                self.assertIn("airupi-static-v5", sw_info["keys"])
+                self.assertIn("airupi-static-v11", sw_info["keys"])
                 self.assertIn("/static/js/app.js", sw_info["reqs"])
                 self.assertFalse(any(p.startswith("/api/") for p in sw_info["reqs"]))
 
@@ -204,22 +206,22 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 self.assertEqual(idb_key["kdf"], "PBKDF2-SHA256")
                 self.assertGreaterEqual(idb_key["iterations"], 310000)
 
-                # Verify wrong signing password throttles cleanly without blocking real password below threshold
+                # Verify wrong UPI PIN is rejected by backend without creating a reservation
                 p1.click("button[data-v='send']")
                 p1.fill("#sendRecipient", "merchant@airupi")
                 p1.fill("#sendAmount", "50")
-                p1.fill("#sendPin", "wrongpass")
+                p1.fill("#sendUpiPin", "9999")
                 p1.click("#btnMintVoucher")
                 p1.wait_for_function(
-                    "() => document.getElementById('sendResultMsg')?.textContent.includes('Incorrect signing password')",
+                    "() => document.getElementById('sendResultMsg')?.textContent.includes('Incorrect UPI PIN')",
                     timeout=10000,
                 )
-                self.assertIn("Incorrect signing password", p1.locator("#sendResultMsg").inner_text())
+                self.assertIn("Incorrect UPI PIN", p1.locator("#sendResultMsg").inner_text())
 
                 # ----------------------------------------------------------
                 # 2. Case 1: Online/Online + Wrong Recipient Rejection
                 # ----------------------------------------------------------
-                v_online = self.mint_voucher(p1, "merchant@airupi", 100, "sender123")
+                v_online = self.mint_voucher(p1, "merchant@airupi", 100, "1234", "sender123")
                 # Lock immediately active on Payer 1; button disabled
                 self.assertTrue(p1.locator("#sendPendingLockBanner").is_visible())
                 self.assertTrue(p1.locator("#btnMintVoucher").is_disabled())
@@ -245,11 +247,13 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                     timeout=10000,
                 )
                 m1.wait_for_function(
-                    "async () => { await window.refreshUserBalances(); return document.getElementById('heroBalance')?.textContent.includes('50,100'); }",
+                    "async () => { await window.refreshUserBalances(); return (JSON.parse(localStorage.getItem('airupi_auth_user')||'{}').balance) === 50100; }",
                     timeout=10000,
                 )
-                self.assertIn("14,900", p1.locator("#heroBalance").inner_text())
-                self.assertIn("50,100", m1.locator("#heroBalance").inner_text())
+                self.assertEqual(p1.locator("#heroBalance").inner_text(), "••••••")
+                self.assertEqual(m1.locator("#heroBalance").inner_text(), "••••••")
+                self.assertEqual(p1.evaluate("() => JSON.parse(localStorage.getItem('airupi_auth_user')).balance"), 14900)
+                self.assertEqual(m1.evaluate("() => JSON.parse(localStorage.getItem('airupi_auth_user')).balance"), 50100)
 
                 # ----------------------------------------------------------
                 # 3. Cases 2, 5, 6, 7, 8: Online Payer / Offline Merchant + Lock Survival
@@ -257,11 +261,11 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 merch_ctx.set_offline(True)
                 m1.evaluate("() => window.dispatchEvent(new Event('offline'))")
 
-                v_p_on_m_off = self.mint_voucher(p1, "merchant@airupi", 200, "sender123")
+                v_p_on_m_off = self.mint_voucher(p1, "merchant@airupi", 200, "1234", "sender123")
                 # Case 5: Immediate 2nd QR attempt on p1 blocked
                 self.assertTrue(p1.locator("#btnMintVoucher").is_disabled())
                 self.assertTrue(p1.locator("#sendPendingLockBanner").is_visible())
-                self.assertIn("14,900", p1.locator("#heroBalance").inner_text())  # Balance not directly deducted
+                self.assertEqual(p1.evaluate("() => JSON.parse(localStorage.getItem('airupi_auth_user')).balance"), 14900)  # Balance not directly deducted
 
                 # Case 6: Reload p1 while pending -> lock & banner MUST survive reload
                 p1.reload(wait_until="domcontentloaded")
@@ -344,18 +348,18 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                     timeout=10000,
                 )
                 m1.wait_for_function(
-                    "async () => { await window.refreshUserBalances(); return document.getElementById('heroBalance')?.textContent.includes('50,300'); }",
+                    "async () => { await window.refreshUserBalances(); return (JSON.parse(localStorage.getItem('airupi_auth_user')||'{}').balance) === 50300; }",
                     timeout=10000,
                 )
-                self.assertIn("14,700", p1.locator("#heroBalance").inner_text())
-                self.assertIn("50,300", m1.locator("#heroBalance").inner_text())
+                self.assertEqual(p1.evaluate("() => JSON.parse(localStorage.getItem('airupi_auth_user')).balance"), 14700)
+                self.assertEqual(m1.evaluate("() => JSON.parse(localStorage.getItem('airupi_auth_user')).balance"), 50300)
 
                 # ----------------------------------------------------------
                 # 4. Case 3: Offline Payer / Online Merchant
                 # ----------------------------------------------------------
                 payer_ctx.set_offline(True)
                 p1.evaluate("() => window.dispatchEvent(new Event('offline'))")
-                v_p_off_m_on = self.mint_voucher(p1, "merchant@airupi", 150, "sender123")
+                v_p_off_m_on = self.mint_voucher(p1, "merchant@airupi", 150, "1234", "sender123")
                 self.assertTrue(p1.locator("#btnMintVoucher").is_disabled())
 
                 # Offline reload still works (Service Worker) and preserves local pending lock
@@ -365,15 +369,18 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 self.assertTrue(p1.locator("#sendPendingLockBanner").is_visible())
                 self.assertTrue(p1.locator("#btnMintVoucher").is_disabled())
 
-                # Online Merchant scans & syncs first -> awaiting payer sync (NOT settled yet!)
+                # MC-2 one-device-online: Online Merchant scans v2 voucher, signs receipt & settles immediately even while payer is offline!
                 m1.click("button[data-v='scan']")
                 m1.evaluate("(txt) => window.processScannedQr(txt)", json.dumps(v_p_off_m_on))
                 m1.wait_for_function("() => !document.getElementById('successModal').classList.contains('hidden')", timeout=5000)
                 m1.evaluate("() => window.dismissSuccessAndResume()")
-                m1.wait_for_timeout(700)
-                self.assertIn("50,300", m1.locator("#heroBalance").inner_text())  # NOT credited before payer syncs!
+                m1.wait_for_function(
+                    "async () => { await window.refreshUserBalances(); return (JSON.parse(localStorage.getItem('airupi_auth_user')||'{}').balance) === 50450; }",
+                    timeout=10000,
+                )
+                self.assertEqual(m1.evaluate("() => JSON.parse(localStorage.getItem('airupi_auth_user')).balance"), 50450)
 
-                # Payer reconnects -> recovers & syncs -> settles atomically -> unlocks
+                # Payer reconnects -> converges cleanly to same settled balance & unlocks!
                 payer_ctx.set_offline(False)
                 p1.evaluate("() => { window.dispatchEvent(new Event('online')); return window.recoverPendingTransactions(); }")
                 p1.wait_for_function(
@@ -382,8 +389,8 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 )
                 m1.evaluate("() => window.refreshUserBalances()")
                 m1.wait_for_timeout(400)
-                self.assertIn("14,550", p1.locator("#heroBalance").inner_text())
-                self.assertIn("50,450", m1.locator("#heroBalance").inner_text())
+                self.assertEqual(p1.evaluate("() => JSON.parse(localStorage.getItem('airupi_auth_user')).balance"), 14550)
+                self.assertEqual(m1.evaluate("() => JSON.parse(localStorage.getItem('airupi_auth_user')).balance"), 50450)
 
                 # ----------------------------------------------------------
                 # 5. Cases 4, 10, 11, 14: Both Offline, Interrupted Sync, Reconnect
@@ -393,7 +400,7 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 p1.evaluate("() => window.dispatchEvent(new Event('offline'))")
                 m1.evaluate("() => window.dispatchEvent(new Event('offline'))")
 
-                v_both_off = self.mint_voucher(p1, "merchant@airupi", 250, "sender123")
+                v_both_off = self.mint_voucher(p1, "merchant@airupi", 250, "1234", "sender123")
                 self.assertTrue(p1.locator("#btnMintVoucher").is_disabled())
 
                 # Both offline: merchant accepts locally (awaiting sync, NOT settled)
@@ -431,7 +438,7 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                     else:
                         route.continue_()
 
-                m1.route("**/api/sync/merchant", network_failure_then_lost_ack)
+                m1.route("**/api/settlement/submit", network_failure_then_lost_ack)
                 # Hit Case 10
                 m1.evaluate("() => window.triggerAutoSync('merchant')")
                 m1.wait_for_timeout(400)
@@ -442,7 +449,7 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 if attempt["count"] < 2:
                     m1.evaluate("() => window.triggerAutoSync('merchant')")
                     m1.wait_for_timeout(400)
-                m1.unroute("**/api/sync/merchant")
+                m1.unroute("**/api/settlement/submit")
 
                 # Case 14: Final reconnect / recovery reconciles idempotently with zero double-credit!
                 m1.reload(wait_until="domcontentloaded")
@@ -453,8 +460,8 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                     timeout=10000,
                 )
                 m1.wait_for_timeout(500)
-                self.assertIn("14,300", p1.locator("#heroBalance").inner_text())
-                self.assertIn("50,700", m1.locator("#heroBalance").inner_text())
+                self.assertEqual(p1.evaluate("() => JSON.parse(localStorage.getItem('airupi_auth_user')).balance"), 14300)
+                self.assertEqual(m1.evaluate("() => JSON.parse(localStorage.getItem('airupi_auth_user')).balance"), 50700)
 
                 # Case 13: QR expires locally (aged > 600s) while awaiting server confirmation -> lock MUST stay active
                 exp_ts = int(time.time()) - 720

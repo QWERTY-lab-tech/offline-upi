@@ -1,9 +1,13 @@
 import os
+import json
+import secrets
 import sqlite3
+import threading
 import time
 import base64
 import binascii
 import hashlib
+from urllib.parse import urlparse
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey, Ed25519PrivateKey
 from flask import Flask, request, jsonify, render_template, send_from_directory, session
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -32,6 +36,61 @@ try:
 except ValueError:
     _raw_init_bal = 10000
 DEFAULT_INITIAL_BALANCE = 0 if IS_PRODUCTION else max(0, _raw_init_bal)
+try:
+    VOUCHER_EXPIRY_SECONDS = max(30, min(3600, int(os.environ.get("AIRUPI_VOUCHER_EXPIRY_SECONDS", "300"))))
+except ValueError:
+    VOUCHER_EXPIRY_SECONDS = 300
+try:
+    OFFLINE_PER_VOUCHER_CAP = max(1, min(1000000, int(os.environ.get("AIRUPI_PER_VOUCHER_CAP", "5000"))))
+except ValueError:
+    OFFLINE_PER_VOUCHER_CAP = 5000
+try:
+    OFFLINE_SPENDING_LIMIT = max(1, min(1000000, int(os.environ.get("AIRUPI_OFFLINE_LIMIT", "10000"))))
+except ValueError:
+    OFFLINE_SPENDING_LIMIT = 10000
+try:
+    _raw_reg_limit = int(os.environ.get("AIRUPI_REG_RATE_LIMIT", "60"))
+except ValueError:
+    _raw_reg_limit = 60
+REG_RATE_LIMIT = max(1, min(1000, _raw_reg_limit))
+PIN_MAX_FAILURES = 5
+PIN_LOCK_SECONDS = 60
+
+
+class SlidingWindowLimiter:
+    """Thread-safe in-memory sliding-window rate limiter for auth endpoints."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._buckets = {}
+
+    def allow(self, key: str, limit: int, window_seconds: int = 60) -> bool:
+        now = time.time()
+        cutoff = now - window_seconds
+        with self._lock:
+            hits = [t for t in self._buckets.get(key, []) if t > cutoff]
+            if len(hits) >= limit:
+                self._buckets[key] = hits
+                return False
+            hits.append(now)
+            self._buckets[key] = hits
+            return True
+
+
+_RATE_LIMITER = SlidingWindowLimiter()
+
+
+def ensure_csrf_token() -> str:
+    tok = session.get("csrf_token")
+    if not tok:
+        tok = secrets.token_urlsafe(24)
+        session["csrf_token"] = tok
+    return tok
+
+
+def is_valid_upi_pin(pin) -> bool:
+    return isinstance(pin, str) and pin.isascii() and pin.isdigit() and 4 <= len(pin) <= 6
+
 
 app = Flask(__name__, template_folder="templates")
 app.secret_key = require_secret_key()
@@ -41,6 +100,25 @@ app.config["SESSION_COOKIE_SECURE"] = IS_PRODUCTION or (
     os.environ.get("AIRUPI_SESSION_SECURE", "").strip().lower() in ("1", "true", "yes")
 )
 app.config["TEMPLATES_AUTO_RELOAD"] = True
+
+
+@app.before_request
+def enforce_csrf_and_origin():
+    """Reject cross-site mutating browser requests to /api/* endpoints."""
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.path.startswith("/api/"):
+        sec_fetch = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sec_fetch == "cross-site":
+            return jsonify(error="Cross-site request blocked"), 403
+        origin = request.headers.get("Origin")
+        if origin:
+            origin_host = urlparse(origin).netloc.lower()
+            if origin_host and origin_host != request.host.lower():
+                return jsonify(error="Origin mismatch rejected"), 403
+            expected_tok = session.get("csrf_token")
+            if expected_tok and request.path not in ("/api/auth/login", "/api/auth/register"):
+                provided = request.headers.get("X-CSRF-Token")
+                if provided is not None and not secrets.compare_digest(provided, expected_tok):
+                    return jsonify(error="Invalid CSRF token"), 403
 
 @app.after_request
 def add_security_headers(response):
@@ -242,6 +320,36 @@ def init_sync_db():
     user_cols = {row[1] for row in c.execute("PRAGMA table_info(users)").fetchall()}
     if "key_bound" not in user_cols:
         c.execute("ALTER TABLE users ADD COLUMN key_bound INTEGER NOT NULL DEFAULT 1")
+    if "upi_pin_hash" not in user_cols:
+        c.execute("ALTER TABLE users ADD COLUMN upi_pin_hash TEXT")
+    if "pin_failed_attempts" not in user_cols:
+        c.execute("ALTER TABLE users ADD COLUMN pin_failed_attempts INTEGER NOT NULL DEFAULT 0")
+    if "pin_locked_until" not in user_cols:
+        c.execute("ALTER TABLE users ADD COLUMN pin_locked_until INTEGER NOT NULL DEFAULT 0")
+    if "is_flagged" not in user_cols:
+        c.execute("ALTER TABLE users ADD COLUMN is_flagged INTEGER NOT NULL DEFAULT 0")
+    if "flag_reason" not in user_cols:
+        c.execute("ALTER TABLE users ADD COLUMN flag_reason TEXT")
+    if "flagged_at" not in user_cols:
+        c.execute("ALTER TABLE users ADD COLUMN flagged_at INTEGER")
+    if "offline_limit" not in user_cols:
+        c.execute(f"ALTER TABLE users ADD COLUMN offline_limit INTEGER NOT NULL DEFAULT {OFFLINE_SPENDING_LIMIT}")
+
+    lock_cols = {row[1] for row in c.execute("PRAGMA table_info(pending_payment_locks)").fetchall()}
+    if "state" not in lock_cols:
+        c.execute("ALTER TABLE pending_payment_locks ADD COLUMN state TEXT")
+    if "expires_at" not in lock_cols:
+        c.execute("ALTER TABLE pending_payment_locks ADD COLUMN expires_at INTEGER")
+    if "idempotency_key" not in lock_cols:
+        c.execute("ALTER TABLE pending_payment_locks ADD COLUMN idempotency_key TEXT")
+    if "merchant_receipt_json" not in lock_cols:
+        c.execute("ALTER TABLE pending_payment_locks ADD COLUMN merchant_receipt_json TEXT")
+    if "reservation_version" not in lock_cols:
+        c.execute("ALTER TABLE pending_payment_locks ADD COLUMN reservation_version INTEGER NOT NULL DEFAULT 1")
+    c.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_pending_locks_idempotency
+        ON pending_payment_locks(idempotency_key) WHERE idempotency_key IS NOT NULL
+    """)
 
     sett_cols = {row[1] for row in c.execute("PRAGMA table_info(settlements)").fetchall()}
     if "retry_count" not in sett_cols:
@@ -250,6 +358,12 @@ def init_sync_db():
         c.execute("ALTER TABLE settlements ADD COLUMN last_attempt_at INTEGER")
     if "failure_reason" not in sett_cols:
         c.execute("ALTER TABLE settlements ADD COLUMN failure_reason TEXT")
+    if "tx_id" not in sett_cols:
+        c.execute("ALTER TABLE settlements ADD COLUMN tx_id TEXT")
+    if "receipt_json" not in sett_cols:
+        c.execute("ALTER TABLE settlements ADD COLUMN receipt_json TEXT")
+    if "settled_by_role" not in sett_cols:
+        c.execute("ALTER TABLE settlements ADD COLUMN settled_by_role TEXT")
     c.execute("CREATE INDEX IF NOT EXISTS idx_settlements_status ON settlements(status)")
 
     if ALLOW_DEMO_ACCOUNTS:
@@ -262,20 +376,176 @@ def init_sync_db():
             ("rishi", "rishi123", "Rishi (Demo Payer)", "rishi@airupi", "sender", 10000)
         ]
         now = int(time.time())
+        demo_pin_hash = generate_password_hash("1234")
         for uname, pwd, name, vpa, role, bal in demo_accounts:
             if uname in existing_users:
+                c.execute(
+                    "UPDATE users SET upi_pin_hash = ? WHERE username = ? AND upi_pin_hash IS NULL",
+                    (demo_pin_hash, uname),
+                )
                 continue
             pub = get_user_pubkey_b64(uname)
             pwd_hash = generate_password_hash(pwd)
             c.execute("""
-                INSERT OR IGNORE INTO users (username, password_hash, name, vpa, role, balance, pub_key, key_bound, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
-            """, (uname, pwd_hash, name, vpa, role, bal, pub, now))
+                INSERT OR IGNORE INTO users (
+                    username, password_hash, upi_pin_hash, name, vpa, role, balance,
+                    pub_key, key_bound, offline_limit, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            """, (uname, pwd_hash, demo_pin_hash, name, vpa, role, bal, pub, OFFLINE_SPENDING_LIMIT, now))
 
     conn.commit()
     conn.close()
 
 init_sync_db()
+
+# ---------------------------------------------------------------------------
+# Risk Flagging, PIN Verification & Reservation Expiry Helpers
+# ---------------------------------------------------------------------------
+MC2_VALID_TRANSITIONS = {
+    "CREATED": {"RESERVED", "CANCELLED", "EXPIRED"},
+    "RESERVED": {"VOUCHER_ISSUED", "CANCELLED", "EXPIRED", "REJECTED"},
+    "VOUCHER_ISSUED": {"MERCHANT_ACCEPTED", "RECEIPT_ISSUED", "PENDING_SETTLEMENT", "SETTLED", "REJECTED", "EXPIRED", "CANCELLED", "DOUBLE_SPEND"},
+    "MERCHANT_ACCEPTED": {"RECEIPT_ISSUED", "PENDING_SETTLEMENT", "SETTLED", "REJECTED", "EXPIRED", "DOUBLE_SPEND"},
+    "RECEIPT_ISSUED": {"PENDING_SETTLEMENT", "SETTLED", "REJECTED", "EXPIRED", "DOUBLE_SPEND"},
+    "PENDING_SETTLEMENT": {"SETTLED", "REJECTED", "EXPIRED", "DOUBLE_SPEND"},
+    "SETTLED": set(),
+    "REJECTED": {"SETTLED"},
+    "EXPIRED": set(),
+    "CANCELLED": set(),
+    "DOUBLE_SPEND": set(),
+}
+
+
+def flag_payer_risk(conn, payer_id: int, payer_vpa: str, reason: str):
+    """Flag a payer account for suspicious double-spend or policy violations."""
+    now = int(time.time())
+    conn.execute(
+        "UPDATE users SET is_flagged = 1, flag_reason = ?, flagged_at = ? WHERE id = ?",
+        (reason[:200], now, payer_id),
+    )
+    log_audit("PAYER_FLAGGED", f"Flagged {payer_vpa}: {reason}", user_id=payer_id, username=payer_vpa, conn=conn)
+
+
+def verify_user_upi_pin(conn, user_id: int, pin: str):
+    """Verify hashed UPI PIN with DB-backed attempt throttling. Never logs PIN."""
+    row = conn.execute(
+        "SELECT id, username, upi_pin_hash, pin_failed_attempts, pin_locked_until FROM users WHERE id = ?",
+        (user_id,),
+    ).fetchone()
+    if not row:
+        return False, "User not found", 404
+    now = int(time.time())
+    if (row["pin_locked_until"] or 0) > now:
+        wait = row["pin_locked_until"] - now
+        return False, f"UPI PIN temporarily locked after repeated failures. Retry in {wait}s.", 429
+    if not row["upi_pin_hash"]:
+        return False, "UPI PIN not configured for this account. Set a 4-6 digit PIN first.", 400
+    if not is_valid_upi_pin(pin):
+        return False, "UPI PIN must be 4 to 6 numeric digits.", 400
+    if not check_password_hash(row["upi_pin_hash"], pin):
+        fails = (row["pin_failed_attempts"] or 0) + 1
+        locked_until = now + PIN_LOCK_SECONDS if fails >= PIN_MAX_FAILURES else 0
+        conn.execute(
+            "UPDATE users SET pin_failed_attempts = ?, pin_locked_until = ? WHERE id = ?",
+            (fails, locked_until, user_id),
+        )
+        log_audit("UPI_PIN_FAILED", f"Failed UPI PIN attempt ({fails}/{PIN_MAX_FAILURES})", user_id=user_id, username=row["username"], conn=conn)
+        if locked_until:
+            return False, f"Too many invalid UPI PIN attempts. Locked for {PIN_LOCK_SECONDS}s.", 429
+        return False, f"Incorrect UPI PIN (attempt {fails}/{PIN_MAX_FAILURES}).", 403
+    if (row["pin_failed_attempts"] or 0) > 0 or (row["pin_locked_until"] or 0) > 0:
+        conn.execute(
+            "UPDATE users SET pin_failed_attempts = 0, pin_locked_until = 0 WHERE id = ?",
+            (user_id,),
+        )
+    return True, "OK", 200
+
+
+def expire_stale_reservations(conn, payer_id=None) -> int:
+    """Release expired pending reservations (strictly those with explicit expires_at < now) and tombstone them."""
+    now = int(time.time())
+    if payer_id is not None:
+        rows = conn.execute(
+            """
+            SELECT l.id, l.payer_id, l.payer_vpa, l.payee_vpa, l.tx_id, l.pub_key, l.nonce, l.amount
+            FROM pending_payment_locks l
+            WHERE l.status = 'PENDING' AND l.expires_at IS NOT NULL AND l.expires_at < ? AND l.payer_id = ?
+            """,
+            (now, payer_id),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            """
+            SELECT l.id, l.payer_id, l.payer_vpa, l.payee_vpa, l.tx_id, l.pub_key, l.nonce, l.amount
+            FROM pending_payment_locks l
+            WHERE l.status = 'PENDING' AND l.expires_at IS NOT NULL AND l.expires_at < ?
+            """,
+            (now,),
+        ).fetchall()
+    released = 0
+    for r in rows:
+        sett = conn.execute(
+            "SELECT status FROM settlements WHERE pub_key = ? AND nonce = ?",
+            (r["pub_key"], r["nonce"]),
+        ).fetchone()
+        if sett and sett["status"] == "settled":
+            conn.execute(
+                "UPDATE pending_payment_locks SET status = 'SETTLED', state = 'SETTLED', release_reason = 'settled', updated_at = ? WHERE id = ?",
+                (now, r["id"]),
+            )
+            continue
+        conn.execute(
+            "UPDATE pending_payment_locks SET status = 'EXPIRED', state = 'EXPIRED', release_reason = 'expired', updated_at = ? WHERE id = ? AND status = 'PENDING'",
+            (now, r["id"]),
+        )
+        conn.execute(
+            """
+            INSERT INTO settlements (
+                pub_key, nonce, payer_vpa, payee_vpa, amount_rupees, amount_paise,
+                settled_at, status, retry_count, last_attempt_at, failure_reason, tx_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'expired', 0, ?, 'Voucher expired before settlement', ?)
+            ON CONFLICT(pub_key, nonce) DO NOTHING
+            """,
+            (r["pub_key"], r["nonce"], r["payer_vpa"], r["payee_vpa"], r["amount"], r["amount"] * 100, now, now, r["tx_id"]),
+        )
+        log_audit("RESERVATION_EXPIRED", f"Released expired reservation #{r['nonce']} (INR {r['amount']})", r["payer_id"], r["payer_vpa"], conn=conn)
+        released += 1
+    return released
+
+
+def compute_offline_spent_24h(conn, payer_vpa: str, exclude_key=None) -> int:
+    """Compute cumulative settled + active reserved spend over trailing 24 hours."""
+    cutoff = int(time.time()) - 86400
+    rows = conn.execute(
+        """
+        SELECT pub_key, nonce, amount_rupees, status, settled_at
+        FROM settlements
+        WHERE LOWER(payer_vpa) = LOWER(?) AND settled_at >= ?
+        """,
+        (payer_vpa, cutoff),
+    ).fetchall()
+    seen = set()
+    total = 0
+    for r in rows:
+        key = (r["pub_key"], r["nonce"])
+        if exclude_key and key == exclude_key:
+            continue
+        if r["status"] == "settled":
+            seen.add(key)
+            total += r["amount_rupees"]
+    locks = conn.execute(
+        "SELECT pub_key, nonce, amount FROM pending_payment_locks WHERE LOWER(payer_vpa) = LOWER(?) AND status = 'PENDING'",
+        (payer_vpa,),
+    ).fetchall()
+    for lrow in locks:
+        key = (lrow["pub_key"], lrow["nonce"])
+        if exclude_key and key == exclude_key:
+            continue
+        if key not in seen:
+            total += lrow["amount"]
+    return total
+
 
 # ---------------------------------------------------------------------------
 # Authoritative Atomic Settlement Engine (Integer Paise & Rupees)
@@ -296,6 +566,7 @@ def process_settlements(conn=None):
         if not conn.in_transaction:
             conn.execute("BEGIN IMMEDIATE")
             manage_tx = True
+        expire_stale_reservations(conn)
         cur = conn.cursor()
         # Detect cross-table conflicting signed payloads sharing (pub_key, nonce)
         conflict_rows = cur.execute("""
@@ -336,7 +607,7 @@ def process_settlements(conn=None):
                 "Conflicting payer and merchant voucher observations",
             ))
             conn.execute(
-                "UPDATE pending_payment_locks SET status = 'REJECTED', release_reason = 'conflict', updated_at = ? WHERE pub_key = ? AND nonce = ? AND status = 'PENDING'",
+                "UPDATE pending_payment_locks SET status = 'REJECTED', state = 'DOUBLE_SPEND', release_reason = 'conflict', updated_at = ? WHERE pub_key = ? AND nonce = ? AND status = 'PENDING'",
                 (now_conflict, crow["pub_key"], crow["nonce"]),
             )
 
@@ -364,7 +635,7 @@ def process_settlements(conn=None):
               AND sender.id <> recipient.id
               AND sender.role <> 'admin'
               AND recipient.role <> 'admin'
-              AND (existing_s.status IS NULL OR existing_s.status NOT IN ('settled', 'conflict', 'rejected_superseded'))
+              AND (existing_s.status IS NULL OR existing_s.status NOT IN ('settled', 'conflict', 'double_spend', 'expired', 'cancelled', 'rejected_superseded'))
             ORDER BY p.id ASC
         """
         pending = cur.execute(query).fetchall()
@@ -426,7 +697,7 @@ def process_settlements(conn=None):
                     raise RuntimeError("Duplicate settlement attempt blocked")
 
                 conn.execute(
-                    "UPDATE pending_payment_locks SET status = 'SETTLED', release_reason = 'settled', updated_at = ? WHERE pub_key = ? AND nonce = ?",
+                    "UPDATE pending_payment_locks SET status = 'SETTLED', state = 'SETTLED', release_reason = 'settled', updated_at = ? WHERE pub_key = ? AND nonce = ?",
                     (now, pub_key, nonce),
                 )
 
@@ -467,7 +738,7 @@ def process_settlements(conn=None):
                     WHERE settlements.status != 'settled'
                 """, (tx["pub_key"], tx["nonce"], tx["sender_vpa"], tx["recipient_vpa"], tx["amount"], tx["amount"] * 100, now, now, reason))
                 conn.execute(
-                    "UPDATE pending_payment_locks SET status = 'REJECTED', release_reason = 'failed_insufficient_funds', updated_at = ? WHERE pub_key = ? AND nonce = ? AND status = 'PENDING'",
+                    "UPDATE pending_payment_locks SET status = 'REJECTED', state = 'REJECTED', release_reason = 'failed_insufficient_funds', updated_at = ? WHERE pub_key = ? AND nonce = ? AND status = 'PENDING'",
                     (now, tx["pub_key"], tx["nonce"]),
                 )
                 log_audit(
@@ -567,6 +838,9 @@ def auth_register():
     username = (data.get("username") or "").strip().lower() if isinstance(data.get("username"), str) else ""
     password = (data.get("password") or "").strip() if isinstance(data.get("password"), str) else ""
     pub_key = (data.get("pub_key") or "").strip() if isinstance(data.get("pub_key"), str) else ""
+    upi_pin = (data.get("upi_pin") or "").strip() if isinstance(data.get("upi_pin"), str) else ""
+    if not _RATE_LIMITER.allow(f"reg:{request.remote_addr or 'local'}", limit=REG_RATE_LIMIT, window_seconds=60):
+        return jsonify(error="Too many registration requests. Please retry shortly."), 429
 
     if not name or len(name) < 2 or len(name) > 60 or any(ord(c) < 32 or c in "<>" for c in name):
         return jsonify(error="Name must be 2-60 safe characters"), 400
@@ -576,6 +850,11 @@ def auth_register():
         return jsonify(error="This username is reserved"), 400
     if not password or len(password) < 6 or len(password) > 128:
         return jsonify(error="Password must be between 6 and 128 characters"), 400
+    upi_pin_hash = None
+    if upi_pin:
+        if not is_valid_upi_pin(upi_pin):
+            return jsonify(error="UPI PIN must be 4 to 6 numeric digits"), 400
+        upi_pin_hash = generate_password_hash(upi_pin)
 
     key_bound = 0
     if pub_key:
@@ -613,9 +892,12 @@ def auth_register():
 
         cur = conn.cursor()
         cur.execute("""
-            INSERT INTO users (username, password_hash, name, vpa, role, balance, pub_key, key_bound, created_at)
-            VALUES (?, ?, ?, ?, 'user', ?, ?, ?, ?)
-        """, (username, pwd_hash, name, vpa, initial_balance, pub_key, key_bound, now))
+            INSERT INTO users (
+                username, password_hash, upi_pin_hash, name, vpa, role, balance,
+                pub_key, key_bound, offline_limit, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, 'user', ?, ?, ?, ?, ?)
+        """, (username, pwd_hash, upi_pin_hash, name, vpa, initial_balance, pub_key, key_bound, OFFLINE_SPENDING_LIMIT, now))
         new_id = cur.lastrowid
         conn.commit()
     except Exception:
@@ -629,6 +911,7 @@ def auth_register():
     session["user_id"] = new_id
     session["username"] = username
     session["role"] = "user"
+    csrf_tok = ensure_csrf_token()
 
     log_audit("REGISTER_SUCCESS", f"New user registered: {username} ({vpa})", new_id, username)
 
@@ -641,10 +924,14 @@ def auth_register():
         "balance": initial_balance,
         "pub_key": pub_key,
         "key_bound": bool(key_bound),
+        "has_upi_pin": bool(upi_pin_hash),
+        "is_flagged": False,
+        "offline_limit": OFFLINE_SPENDING_LIMIT,
     }
     return jsonify(
         status="ok",
         user=user_data,
+        csrf_token=csrf_tok,
         pending_lock=None,
         has_pending_payment=False,
     ), 201
@@ -681,7 +968,7 @@ def auth_enroll_key():
         if row["key_bound"]:
             if pub_key == row["pub_key"]:
                 conn.rollback()
-                return jsonify(status="ok", pub_key=pub_key)
+                return jsonify(status="ok", pub_key=pub_key, key_bound=True, already_bound=True)
             conn.rollback()
             log_audit("KEY_ENROLLMENT_BLOCKED", f"Attempted key replacement on bound account {user['username']}", user["id"], user["username"])
             return jsonify(error="Device public key replacement is disabled for bound accounts"), 409
@@ -716,7 +1003,7 @@ def auth_enroll_key():
         conn.close()
 
     log_audit("KEY_ENROLLED", f"Enrolled public key for user {user['username']}", user["id"], user["username"])
-    return jsonify(status="ok", pub_key=pub_key)
+    return jsonify(status="ok", pub_key=pub_key, key_bound=True, already_bound=False)
 
 @app.route("/api/auth/login", methods=["POST"])
 def auth_login():
@@ -726,6 +1013,9 @@ def auth_login():
 
     if not username or not password or len(password) > 128:
         return jsonify(error="Valid username and password required"), 400
+    ip_addr = request.remote_addr or "local"
+    if not _RATE_LIMITER.allow(f"login_ip:{ip_addr}", limit=120, window_seconds=60):
+        return jsonify(error="Too many login requests. Please retry shortly."), 429
 
     conn = get_db()
     user_row = conn.execute(
@@ -735,6 +1025,8 @@ def auth_login():
     conn.close()
 
     if not user_row or not check_password_hash(user_row["password_hash"], password):
+        if not _RATE_LIMITER.allow(f"login_fail:{ip_addr}:{username.lower()}", limit=10, window_seconds=60):
+            return jsonify(error="Too many failed login attempts. Try again in 60 seconds."), 429
         safe_uname = "".join(c for c in username[:40] if ord(c) >= 32)
         log_audit("LOGIN_FAILED", f"Invalid credentials for '{safe_uname}'")
         return jsonify(error="Invalid username or password"), 401
@@ -743,6 +1035,7 @@ def auth_login():
     session["user_id"] = user_row["id"]
     session["username"] = user_row["username"]
     session["role"] = user_row["role"]
+    csrf_tok = ensure_csrf_token()
 
     log_audit("LOGIN_SUCCESS", f"User logged in: {user_row['username']} ({user_row['role']})", user_row["id"], user_row["username"])
 
@@ -755,6 +1048,9 @@ def auth_login():
         "balance": user_row["balance"],
         "pub_key": user_row["pub_key"],
         "key_bound": bool(user_row["key_bound"]),
+        "has_upi_pin": bool(user_row["upi_pin_hash"]),
+        "is_flagged": bool(user_row["is_flagged"]),
+        "offline_limit": user_row["offline_limit"] or OFFLINE_SPENDING_LIMIT,
     }
     if ALLOW_DEMO_ACCOUNTS and user_row["username"] in ("admin", "sender", "receiver", "merchant", "rishi"):
         try:
@@ -772,9 +1068,40 @@ def auth_login():
     return jsonify(
         status="ok",
         user=user_data,
+        csrf_token=csrf_tok,
         pending_lock=pending_lock,
         has_pending_payment=bool(pending_lock),
     )
+
+
+@app.route("/api/auth/set-pin", methods=["POST"])
+def auth_set_pin():
+    """Set or rotate hashed 4-6 digit UPI PIN after account password verification."""
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    data = request.get_json(silent=True) or {}
+    password = (data.get("password") or "").strip() if isinstance(data.get("password"), str) else ""
+    upi_pin = (data.get("upi_pin") or "").strip() if isinstance(data.get("upi_pin"), str) else ""
+    if not password or not is_valid_upi_pin(upi_pin):
+        return jsonify(error="Account password and 4-6 digit numeric UPI PIN required"), 400
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if not row or not check_password_hash(row["password_hash"], password):
+            conn.rollback()
+            log_audit("UPI_PIN_SET_DENIED", "Invalid account password for PIN change", user["id"], user["username"])
+            return jsonify(error="Incorrect account password"), 403
+        conn.execute(
+            "UPDATE users SET upi_pin_hash = ?, pin_failed_attempts = 0, pin_locked_until = 0 WHERE id = ?",
+            (generate_password_hash(upi_pin), user["id"]),
+        )
+        log_audit("UPI_PIN_UPDATED", f"Updated hashed UPI PIN for {user['username']}", user["id"], user["username"], conn=conn)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify(status="ok", has_upi_pin=True)
 
 @app.route("/api/auth/logout", methods=["POST"])
 def auth_logout():
@@ -793,14 +1120,108 @@ def auth_me():
     conn = get_db()
     try:
         process_settlements(conn=conn)
+        u_extra = conn.execute(
+            "SELECT upi_pin_hash, is_flagged, flag_reason, offline_limit FROM users WHERE id = ?",
+            (user["id"],),
+        ).fetchone()
+        if u_extra:
+            user["has_upi_pin"] = bool(u_extra["upi_pin_hash"])
+            user["is_flagged"] = bool(u_extra["is_flagged"])
+            user["flag_reason"] = u_extra["flag_reason"]
+            user["offline_limit"] = u_extra["offline_limit"] or OFFLINE_SPENDING_LIMIT
         pending_lock = get_active_pending_lock(conn, user["id"], user["vpa"])
     finally:
         conn.close()
     return jsonify(
         status="ok",
         user=user,
+        csrf_token=ensure_csrf_token(),
         pending_lock=pending_lock,
         has_pending_payment=bool(pending_lock),
+    )
+
+
+@app.route("/api/merchants/lookup", methods=["GET"])
+def merchants_lookup():
+    """Validate a simulated UPI ID against registered users/merchants and return verified display name + public key."""
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    vpa = (request.args.get("vpa") or "").strip()
+    if not vpa or len(vpa) > 100 or "@" not in vpa or any(ord(c) < 32 or c.isspace() or c in "|<>\"'`" for c in vpa):
+        return jsonify(error="Enter a valid UPI ID (e.g. merchant@airupi)"), 400
+    if vpa.lower() == user["vpa"].lower():
+        return jsonify(error="Cannot pay your own UPI ID"), 400
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT name, vpa, role, pub_key FROM users WHERE LOWER(vpa) = LOWER(?) AND role != 'admin'",
+            (vpa,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return jsonify(error=f"UPI ID '{vpa}' is not registered"), 404
+    return jsonify(
+        status="ok",
+        found=True,
+        merchant={
+            "name": row["name"],
+            "vpa": row["vpa"],
+            "role": row["role"],
+            "is_merchant": row["role"] == "merchant",
+            "pub_key": row["pub_key"],
+        },
+    )
+
+
+@app.route("/api/wallet/balance", methods=["POST"])
+def wallet_balance_pin():
+    """PIN-authenticated authoritative balance & reservation breakdown (POST body only)."""
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    if user["role"] == "admin":
+        return jsonify(error="Forbidden: Admin accounts do not hold payment wallets"), 403
+    data = request.get_json(silent=True) or {}
+    upi_pin = (data.get("upi_pin") or "").strip() if isinstance(data.get("upi_pin"), str) else ""
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        ok, msg, code = verify_user_upi_pin(conn, user["id"], upi_pin)
+        if not ok:
+            conn.commit()
+            return jsonify(error=msg, code="PIN_ERROR"), code
+        process_settlements(conn=conn)
+        u_row = conn.execute(
+            "SELECT balance, is_flagged, flag_reason, offline_limit FROM users WHERE id = ?",
+            (user["id"],),
+        ).fetchone()
+        settled_bal = u_row["balance"] if u_row else user["balance"]
+        reserved_bal = compute_pending_outgoing(conn, user["vpa"])
+        available_bal = max(0, settled_bal - reserved_bal)
+        offline_spent = compute_offline_spent_24h(conn, user["vpa"])
+        active_res = get_active_pending_lock(conn, user["id"], user["vpa"])
+        pending_cnt = conn.execute(
+            "SELECT COUNT(*) FROM pending_payment_locks WHERE payer_id = ? AND status = 'PENDING'",
+            (user["id"],),
+        ).fetchone()[0]
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify(
+        status="ok",
+        settled_balance=settled_bal,
+        reserved_balance=reserved_bal,
+        available_balance=available_bal,
+        offline_limit=u_row["offline_limit"] or OFFLINE_SPENDING_LIMIT,
+        per_voucher_cap=OFFLINE_PER_VOUCHER_CAP,
+        offline_spent_24h=offline_spent,
+        voucher_expiry_seconds=VOUCHER_EXPIRY_SECONDS,
+        pending_count=pending_cnt,
+        is_flagged=bool(u_row["is_flagged"]),
+        flag_reason=u_row["flag_reason"],
+        active_reservation=active_res,
     )
 
 @app.route("/api/auth/users/public", methods=["GET"])
@@ -822,6 +1243,9 @@ def auth_users_public():
 TERMINAL_SETTLEMENT_STATUSES = (
     "settled",
     "conflict",
+    "double_spend",
+    "expired",
+    "cancelled",
     "failed_insufficient_funds",
     "rejected_insufficient_funds",
     "rejected_superseded",
@@ -833,7 +1257,8 @@ def get_active_pending_lock(conn, payer_id: int, payer_vpa: str):
     row = conn.execute(
         """
         SELECT l.payer_id, l.payer_vpa, l.payee_vpa, l.tx_id, l.pub_key, l.nonce,
-               l.amount, l.created_at, l.updated_at, l.status,
+               l.amount, l.created_at, l.updated_at, l.status, l.state, l.expires_at,
+               l.idempotency_key, l.merchant_receipt_json,
                s.status AS settlement_status,
                p.id AS payer_tx_id, m.id AS merchant_tx_id
         FROM pending_payment_locks l
@@ -861,8 +1286,12 @@ def get_active_pending_lock(conn, payer_id: int, payer_vpa: str):
             "payee_vpa": row["payee_vpa"],
             "amount": row["amount"],
             "created_at": row["created_at"],
+            "expires_at": row["expires_at"],
+            "idempotency_key": row["idempotency_key"],
             "status": "PENDING",
+            "state": row["state"] or "VOUCHER_ISSUED",
             "server_tx_status": row["settlement_status"] or tx_status,
+            "has_receipt": bool(row["merchant_receipt_json"]),
         }
 
     # Fallback check for any unresolved legacy/direct payer_transactions row
@@ -971,10 +1400,18 @@ def user_transactions():
         conn.execute("BEGIN")
         cur = conn.cursor()
 
-        u_row = conn.execute("SELECT balance FROM users WHERE id = ?", (user["id"],)).fetchone()
+        u_row = conn.execute(
+            "SELECT balance, is_flagged, flag_reason, offline_limit, upi_pin_hash FROM users WHERE id = ?",
+            (user["id"],),
+        ).fetchone()
         current_balance = u_row["balance"] if u_row else user["balance"]
         pending_outgoing = compute_pending_outgoing(conn, vpa)
         available_balance = max(0, current_balance - pending_outgoing)
+        offline_spent = compute_offline_spent_24h(conn, vpa)
+        is_flagged = bool(u_row["is_flagged"]) if u_row else False
+        flag_reason = u_row["flag_reason"] if u_row else None
+        user_offline_limit = (u_row["offline_limit"] if u_row and u_row["offline_limit"] else OFFLINE_SPENDING_LIMIT)
+        has_upi_pin = bool(u_row["upi_pin_hash"]) if u_row else False
 
         payer_txs = [
             dict(r)
@@ -1049,8 +1486,17 @@ def user_transactions():
     return jsonify(
         status="ok",
         balance=current_balance,
+        settled_balance=current_balance,
         pending_outgoing=pending_outgoing,
+        reserved_balance=pending_outgoing,
         available_balance=available_balance,
+        offline_limit=user_offline_limit,
+        per_voucher_cap=OFFLINE_PER_VOUCHER_CAP,
+        offline_spent_24h=offline_spent,
+        voucher_expiry_seconds=VOUCHER_EXPIRY_SECONDS,
+        is_flagged=is_flagged,
+        flag_reason=flag_reason,
+        has_upi_pin=has_upi_pin,
         pending_lock=pending_lock,
         has_pending_payment=bool(pending_lock),
         transactions=all_txs,
@@ -1184,8 +1630,9 @@ def payments_acquire_pending_lock():
         conn.execute(
             """
             INSERT INTO pending_payment_locks (
-                payer_id, payer_vpa, payee_vpa, tx_id, pub_key, nonce, amount, created_at, updated_at, status, release_reason
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', NULL)
+                payer_id, payer_vpa, payee_vpa, tx_id, pub_key, nonce, amount,
+                created_at, updated_at, status, state, release_reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 'VOUCHER_ISSUED', NULL)
             """,
             (payer_row["id"], rec["payer"], rec["payee"], tx_id, rec["pub"], rec["n"], rec["amt"], now, now),
         )
@@ -1226,6 +1673,480 @@ def payments_acquire_pending_lock():
     finally:
         conn.close()
 
+@app.route("/api/payments/reserve", methods=["POST"])
+def payments_reserve():
+    """MC-2 PIN-authenticated atomic reservation & signed v2 voucher registration with expiry."""
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    if user["role"] == "admin":
+        return jsonify(error="Forbidden: Admin accounts cannot originate payments"), 403
+
+    data = request.get_json(silent=True) or {}
+    rec = data.get("voucher")
+    upi_pin = (data.get("upi_pin") or "").strip() if isinstance(data.get("upi_pin"), str) else ""
+    idem_key = (data.get("idempotency_key") or "").strip() if isinstance(data.get("idempotency_key"), str) else ""
+    device = data.get("deviceId", "WEB-PWA")
+    if not isinstance(device, str) or not device or len(device) > 100 or any(ord(c) < 32 for c in device):
+        return jsonify(error="invalid deviceId"), 400
+    if not isinstance(rec, dict) or rec.get("v") != "2":
+        return jsonify(error="Signed v2 voucher with explicit expiry required", code="INVALID_VOUCHER"), 400
+    if not idem_key or len(idem_key) < 8 or len(idem_key) > 128:
+        return jsonify(error="Valid idempotency_key required", code="INVALID_IDEMPOTENCY_KEY"), 400
+
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        expire_stale_reservations(conn, user["id"])
+        process_settlements(conn=conn)
+
+        ok, pin_msg, pin_code = verify_user_upi_pin(conn, user["id"], upi_pin)
+        if not ok:
+            conn.commit()
+            return jsonify(error=pin_msg, code="PIN_ERROR"), pin_code
+
+        # Idempotent retry check before validating duplicate active lock
+        idem_row = conn.execute(
+            "SELECT * FROM pending_payment_locks WHERE idempotency_key = ? AND payer_id = ?",
+            (idem_key, user["id"]),
+        ).fetchone()
+        if idem_row:
+            u_row = conn.execute("SELECT balance FROM users WHERE id = ?", (user["id"],)).fetchone()
+            reserved = compute_pending_outgoing(conn, user["vpa"])
+            conn.commit()
+            return jsonify(
+                status="ok",
+                idempotent=True,
+                state=idem_row["state"] or idem_row["status"],
+                tx_id=idem_row["tx_id"],
+                expires_at=idem_row["expires_at"],
+                settled_balance=u_row["balance"],
+                reserved_balance=reserved,
+                available_balance=max(0, u_row["balance"] - reserved),
+                active_reservation=get_active_pending_lock(conn, user["id"], user["vpa"]),
+            )
+
+        try:
+            payer_row, payee_row = validate(rec, conn=conn, check_expiry=True)
+        except (ValueError, TypeError, KeyError) as exc:
+            conn.rollback()
+            log_audit("RESERVE_REJECTED", f"Invalid voucher on reserve: {exc}", user["id"], user["username"])
+            return jsonify(error=str(exc), code="INVALID_VOUCHER"), 400
+
+        if user["id"] != payer_row["id"]:
+            conn.rollback()
+            return jsonify(error="Authenticated participant does not match voucher payer", code="UNAUTHORIZED_PAYER"), 403
+
+        tx_id = compute_tx_id(rec)
+        client_tx_id = rec.get("tx_id") or rec.get("txId")
+        if client_tx_id is not None and client_tx_id != tx_id:
+            conn.rollback()
+            return jsonify(error="Mismatched transaction identifier", code="INVALID_TX_ID"), 400
+
+        if rec["amt"] > OFFLINE_PER_VOUCHER_CAP:
+            conn.rollback()
+            return jsonify(
+                error=f"Amount exceeds offline per-voucher limit of ₹{OFFLINE_PER_VOUCHER_CAP}",
+                code="PER_VOUCHER_CAP_EXCEEDED",
+                per_voucher_cap=OFFLINE_PER_VOUCHER_CAP,
+            ), 400
+
+        u_meta = conn.execute("SELECT balance, offline_limit, is_flagged FROM users WHERE id = ?", (payer_row["id"],)).fetchone()
+        offline_limit = u_meta["offline_limit"] or OFFLINE_SPENDING_LIMIT
+        spent_24h = compute_offline_spent_24h(conn, payer_row["vpa"])
+        if spent_24h + rec["amt"] > offline_limit:
+            conn.rollback()
+            return jsonify(
+                error=f"Exceeds offline spending limit (₹{offline_limit - spent_24h} remaining of ₹{offline_limit})",
+                code="OFFLINE_LIMIT_EXCEEDED",
+                offline_limit=offline_limit,
+                offline_spent_24h=spent_24h,
+            ), 400
+
+        active_lock = get_active_pending_lock(conn, payer_row["id"], payer_row["vpa"])
+        if active_lock:
+            conn.rollback()
+            return jsonify(
+                error="An active payment reservation already exists. Complete, expire, or cancel it first.",
+                code="PENDING_PAYMENT_LOCKED",
+                active_reservation=active_lock,
+            ), 409
+
+        reserved_now = compute_pending_outgoing(conn, payer_row["vpa"])
+        avail = max(0, u_meta["balance"] - reserved_now)
+        if rec["amt"] > avail:
+            conn.rollback()
+            return jsonify(
+                error=f"Insufficient available balance (₹{avail} available, ₹{rec['amt']} requested)",
+                code="INSUFFICIENT_BALANCE",
+                available_balance=avail,
+            ), 400
+
+        sett_row = conn.execute(
+            "SELECT status FROM settlements WHERE pub_key = ? AND nonce = ?",
+            (rec["pub"], rec["n"]),
+        ).fetchone()
+        if sett_row:
+            conn.rollback()
+            return jsonify(error=f"Voucher nonce already used ({sett_row['status']})", code="DOUBLE_SPEND"), 409
+
+        now = int(time.time())
+        conn.execute(
+            "UPDATE settlements SET status = 'rejected_superseded', failure_reason = 'Superseded by new reservation' WHERE LOWER(payer_vpa) = LOWER(?) AND status IN ('failed_insufficient_funds', 'rejected_insufficient_funds')",
+            (payer_row["vpa"],),
+        )
+        conn.execute(
+            """
+            INSERT INTO pending_payment_locks (
+                payer_id, payer_vpa, payee_vpa, tx_id, pub_key, nonce, amount,
+                created_at, updated_at, status, state, expires_at, idempotency_key, release_reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 'VOUCHER_ISSUED', ?, ?, NULL)
+            """,
+            (payer_row["id"], rec["payer"], rec["payee"], tx_id, rec["pub"], rec["n"], rec["amt"], now, now, rec["exp"], idem_key),
+        )
+        conn.execute(
+            "INSERT INTO payer_transactions (device_id,payer,payee,amount,nonce,timestamp,pub_key,signature,received_at,submitted_by,tx_id) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(pub_key, nonce) DO NOTHING",
+            (device, rec["payer"], rec["payee"], rec["amt"], rec["n"], rec["t"], rec["pub"], rec["sig"], now, user["id"], tx_id),
+        )
+        log_audit("RESERVATION_CREATED", f"Reserved INR {rec['amt']} (#{rec['n']}) to {rec['payee']} exp={rec['exp']}", user["id"], user["username"], conn=conn)
+        refreshed = get_active_pending_lock(conn, payer_row["id"], payer_row["vpa"])
+        reserved_after = compute_pending_outgoing(conn, payer_row["vpa"])
+        payee_info = conn.execute("SELECT name, vpa, role, pub_key FROM users WHERE id = ?", (payee_row["id"],)).fetchone()
+        conn.commit()
+        return jsonify(
+            status="ok",
+            state="VOUCHER_ISSUED",
+            tx_id=tx_id,
+            expires_at=rec["exp"],
+            settled_balance=u_meta["balance"],
+            reserved_balance=reserved_after,
+            available_balance=max(0, u_meta["balance"] - reserved_after),
+            merchant=dict(payee_info),
+            active_reservation=refreshed,
+        )
+    except sqlite3.IntegrityError:
+        if conn.in_transaction:
+            conn.rollback()
+        existing = get_active_pending_lock(conn, user["id"], user["vpa"])
+        return jsonify(error="Concurrent reservation conflict", code="PENDING_PAYMENT_LOCKED", active_reservation=existing), 409
+    finally:
+        conn.close()
+
+
+@app.route("/api/payments/cancel", methods=["POST"])
+def payments_cancel():
+    """Cancel payer's active un-settled reservation and write a terminal tombstone so the QR cannot settle later."""
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    if user["role"] == "admin":
+        return jsonify(error="Forbidden"), 403
+    data = request.get_json(silent=True) or {}
+    tx_id = (data.get("tx_id") or "").strip() if isinstance(data.get("tx_id"), str) else ""
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        expire_stale_reservations(conn, user["id"])
+        row = conn.execute(
+            "SELECT * FROM pending_payment_locks WHERE payer_id = ? AND status = 'PENDING'",
+            (user["id"],),
+        ).fetchone()
+        if not row:
+            conn.rollback()
+            return jsonify(error="No active reservation to cancel"), 404
+        if tx_id and row["tx_id"] != tx_id:
+            conn.rollback()
+            return jsonify(error="Reservation tx_id mismatch"), 409
+        sett = conn.execute(
+            "SELECT status FROM settlements WHERE pub_key = ? AND nonce = ?",
+            (row["pub_key"], row["nonce"]),
+        ).fetchone()
+        if sett and sett["status"] == "settled":
+            conn.rollback()
+            return jsonify(error="Payment already settled on bank server; cannot cancel"), 409
+        if row["merchant_receipt_json"]:
+            conn.rollback()
+            return jsonify(error="Merchant receipt already recorded; cannot cancel"), 409
+        now = int(time.time())
+        conn.execute(
+            "UPDATE pending_payment_locks SET status = 'CANCELLED', state = 'CANCELLED', release_reason = 'cancelled', updated_at = ? WHERE id = ?",
+            (now, row["id"]),
+        )
+        conn.execute(
+            """
+            INSERT INTO settlements (
+                pub_key, nonce, payer_vpa, payee_vpa, amount_rupees, amount_paise,
+                settled_at, status, retry_count, last_attempt_at, failure_reason, tx_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'cancelled', 0, ?, 'Cancelled by payer before receipt', ?)
+            ON CONFLICT(pub_key, nonce) DO NOTHING
+            """,
+            (row["pub_key"], row["nonce"], row["payer_vpa"], row["payee_vpa"], row["amount"], row["amount"] * 100, now, now, row["tx_id"]),
+        )
+        log_audit("RESERVATION_CANCELLED", f"Cancelled reservation #{row['nonce']} (INR {row['amount']})", user["id"], user["username"], conn=conn)
+        u_bal = conn.execute("SELECT balance FROM users WHERE id = ?", (user["id"],)).fetchone()["balance"]
+        reserved_after = compute_pending_outgoing(conn, user["vpa"])
+        conn.commit()
+        return jsonify(
+            status="CANCELLED",
+            tx_id=row["tx_id"],
+            settled_balance=u_bal,
+            reserved_balance=reserved_after,
+            available_balance=max(0, u_bal - reserved_after),
+        )
+    finally:
+        conn.close()
+
+
+@app.route("/api/settlement/submit", methods=["POST"])
+def settlement_submit_package():
+    """
+    One-device-online atomic settlement endpoint.
+    Accepts {voucher, receipt} from EITHER authenticated payer OR merchant without requiring
+    the counterpart device to be online simultaneously. Independently verifies BOTH Ed25519
+    signatures against registered DB keys, enforces expiry, double-spend detection, risk
+    flagging, idempotency, and atomic ledger balance updates inside BEGIN IMMEDIATE.
+    """
+    user = get_current_user()
+    if not user:
+        return jsonify(error="Unauthenticated"), 401
+    if user["role"] == "admin":
+        return jsonify(error="Forbidden: Admin accounts cannot submit user settlements"), 403
+    data = request.get_json(silent=True) or {}
+    voucher = data.get("voucher")
+    receipt = data.get("receipt")
+    device = data.get("deviceId", "WEB-PWA")
+    if not isinstance(device, str) or not device or len(device) > 100 or any(ord(c) < 32 for c in device):
+        return jsonify(error="invalid deviceId"), 400
+    if not isinstance(voucher, dict) or not isinstance(receipt, dict):
+        return jsonify(error="Both signed voucher and signed merchant receipt are required"), 400
+
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            payer_row, payee_row = validate(voucher, conn=conn, check_expiry=False)
+            tx_id = compute_tx_id(voucher)
+            client_tx_id = voucher.get("tx_id") or voucher.get("txId")
+            if client_tx_id is not None and client_tx_id != tx_id:
+                raise ValueError("mismatched voucher tx_id")
+            if user["id"] not in (payer_row["id"], payee_row["id"]):
+                conn.rollback()
+                return jsonify(error="Only voucher payer or merchant may submit settlement package", code="FORBIDDEN"), 403
+            validate_receipt(receipt, voucher, payee_row)
+        except (ValueError, TypeError, KeyError) as exc:
+            conn.rollback()
+            log_audit("SETTLEMENT_PACKAGE_REJECTED", f"Invalid package: {exc}", user["id"], user["username"])
+            return jsonify(error=str(exc), status="REJECTED", reason_code="INVALID_PACKAGE"), 400
+
+        submitter_role = "payer" if user["id"] == payer_row["id"] else "merchant"
+        now = int(time.time())
+        receipt_json = json.dumps(receipt, separators=(",", ":"), sort_keys=True)
+
+        # Check existing settlement records first (idempotency & double-spend detection)
+        existing_s = conn.execute(
+            "SELECT * FROM settlements WHERE pub_key = ? AND nonce = ?",
+            (voucher["pub"], voucher["n"]),
+        ).fetchone()
+        if existing_s:
+            if existing_s["status"] == "settled":
+                same_tx = (
+                    existing_s["payer_vpa"].lower() == voucher["payer"].lower()
+                    and existing_s["payee_vpa"].lower() == voucher["payee"].lower()
+                    and existing_s["amount_rupees"] == voucher["amt"]
+                    and (not existing_s["tx_id"] or existing_s["tx_id"] == tx_id)
+                )
+                if same_tx:
+                    u_bal = conn.execute("SELECT balance FROM users WHERE id = ?", (user["id"],)).fetchone()["balance"]
+                    conn.commit()
+                    return jsonify(status="SETTLED", idempotent=True, tx_id=tx_id, settled_at=existing_s["settled_at"], balance=u_bal)
+                flag_payer_risk(conn, payer_row["id"], payer_row["vpa"], f"Double-spend attempt on settled nonce #{voucher['n']}")
+                log_audit("DOUBLE_SPEND_DETECTED", f"Conflicting package on settled nonce #{voucher['n']}", user["id"], user["username"], conn=conn)
+                conn.commit()
+                return jsonify(status="DOUBLE_SPEND", reason_code="DOUBLE_SPEND", error="Voucher nonce already settled with different details"), 409
+            if existing_s["status"] in ("conflict", "double_spend"):
+                flag_payer_risk(conn, payer_row["id"], payer_row["vpa"], f"Repeated conflict on nonce #{voucher['n']}")
+                conn.commit()
+                return jsonify(status="DOUBLE_SPEND", reason_code="DOUBLE_SPEND", error="Conflicting double-spend detected"), 409
+            if existing_s["status"] == "expired":
+                conn.commit()
+                return jsonify(status="EXPIRED", reason_code="EXPIRED", error="Voucher expired before settlement"), 409
+            if existing_s["status"] == "cancelled":
+                conn.commit()
+                return jsonify(status="CANCELLED", reason_code="CANCELLED", error="Voucher reservation was cancelled"), 409
+
+        # Check conflicting prior observations in payer_transactions or merchant_transactions
+        for tbl in ("payer_transactions", "merchant_transactions"):
+            obs = conn.execute(
+                f"SELECT payer, payee, amount, timestamp, signature FROM {tbl} WHERE pub_key = ? AND nonce = ?",
+                (voucher["pub"], voucher["n"]),
+            ).fetchone()
+            if obs and not (
+                obs["payer"].lower() == voucher["payer"].lower()
+                and obs["payee"].lower() == voucher["payee"].lower()
+                and obs["amount"] == voucher["amt"]
+                and obs["timestamp"] == voucher["t"]
+                and obs["signature"] == voucher["sig"]
+            ):
+                conn.execute(
+                    """
+                    INSERT INTO settlements (
+                        pub_key, nonce, payer_vpa, payee_vpa, amount_rupees, amount_paise,
+                        settled_at, status, retry_count, last_attempt_at, failure_reason, tx_id, receipt_json, settled_by_role
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'double_spend', 1, ?, 'Conflicting voucher details for same key and nonce', ?, ?, ?)
+                    ON CONFLICT(pub_key, nonce) DO UPDATE SET
+                        status = 'double_spend',
+                        last_attempt_at = excluded.last_attempt_at,
+                        failure_reason = excluded.failure_reason
+                    WHERE settlements.status != 'settled'
+                    """,
+                    (voucher["pub"], voucher["n"], voucher["payer"], voucher["payee"], voucher["amt"], voucher["amt"] * 100, now, now, tx_id, receipt_json, submitter_role),
+                )
+                conn.execute(
+                    "UPDATE pending_payment_locks SET status = 'DOUBLE_SPEND', state = 'DOUBLE_SPEND', release_reason = 'double_spend', updated_at = ? WHERE pub_key = ? AND nonce = ? AND status = 'PENDING'",
+                    (now, voucher["pub"], voucher["n"]),
+                )
+                flag_payer_risk(conn, payer_row["id"], payer_row["vpa"], f"Conflicting signed vouchers sharing nonce #{voucher['n']}")
+                log_audit("DOUBLE_SPEND_DETECTED", f"Double-spend conflict on nonce #{voucher['n']} for {payer_row['vpa']}", user["id"], user["username"], conn=conn)
+                conn.commit()
+                return jsonify(status="DOUBLE_SPEND", reason_code="DOUBLE_SPEND", error="Double-spend conflict detected"), 409
+
+        # Enforce voucher expiry independently on the bank server
+        if voucher.get("v") == "2" and now > voucher["exp"]:
+            conn.execute(
+                """
+                INSERT INTO settlements (
+                    pub_key, nonce, payer_vpa, payee_vpa, amount_rupees, amount_paise,
+                    settled_at, status, retry_count, last_attempt_at, failure_reason, tx_id, receipt_json, settled_by_role
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'expired', 0, ?, 'Voucher expired before bank settlement', ?, ?, ?)
+                ON CONFLICT(pub_key, nonce) DO UPDATE SET
+                    status = 'expired',
+                    last_attempt_at = excluded.last_attempt_at,
+                    failure_reason = excluded.failure_reason
+                WHERE settlements.status != 'settled'
+                """,
+                (voucher["pub"], voucher["n"], voucher["payer"], voucher["payee"], voucher["amt"], voucher["amt"] * 100, now, now, tx_id, receipt_json, submitter_role),
+            )
+            conn.execute(
+                "UPDATE pending_payment_locks SET status = 'EXPIRED', state = 'EXPIRED', release_reason = 'expired', updated_at = ? WHERE pub_key = ? AND nonce = ? AND status = 'PENDING'",
+                (now, voucher["pub"], voucher["n"]),
+            )
+            log_audit("VOUCHER_EXPIRED", f"Expired voucher #{voucher['n']} rejected at settlement", user["id"], user["username"], conn=conn)
+            conn.commit()
+            return jsonify(status="EXPIRED", reason_code="EXPIRED", error="Voucher expired before settlement; reservation released"), 409
+
+        # Enforce per-voucher offline cap on v2 vouchers even when submitted without online pre-reservation
+        if voucher.get("v") == "2" and voucher["amt"] > OFFLINE_PER_VOUCHER_CAP:
+            flag_payer_risk(conn, payer_row["id"], payer_row["vpa"], f"Offline per-voucher cap exceeded (₹{voucher['amt']} > ₹{OFFLINE_PER_VOUCHER_CAP})")
+            log_audit("PER_VOUCHER_CAP_EXCEEDED", f"Rejected v2 voucher #{voucher['n']} of ₹{voucher['amt']} exceeding cap ₹{OFFLINE_PER_VOUCHER_CAP}", user["id"], user["username"], conn=conn)
+            conn.commit()
+            return jsonify(status="REJECTED", reason_code="PER_VOUCHER_CAP_EXCEEDED", error=f"Amount exceeds offline per-voucher cap of ₹{OFFLINE_PER_VOUCHER_CAP}"), 409
+
+        # Check live payer balance (authoritative server check)
+        live_payer = conn.execute("SELECT balance, offline_limit FROM users WHERE id = ?", (payer_row["id"],)).fetchone()
+        if live_payer["balance"] < voucher["amt"]:
+            reason = f"Insufficient funds: available ₹{live_payer['balance']}, required ₹{voucher['amt']}"
+            conn.execute(
+                """
+                INSERT INTO settlements (
+                    pub_key, nonce, payer_vpa, payee_vpa, amount_rupees, amount_paise,
+                    settled_at, status, retry_count, last_attempt_at, failure_reason, tx_id, receipt_json, settled_by_role
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'failed_insufficient_funds', 1, ?, ?, ?, ?, ?)
+                ON CONFLICT(pub_key, nonce) DO UPDATE SET
+                    status = 'failed_insufficient_funds',
+                    retry_count = settlements.retry_count + 1,
+                    last_attempt_at = excluded.last_attempt_at,
+                    failure_reason = excluded.failure_reason
+                WHERE settlements.status != 'settled'
+                """,
+                (voucher["pub"], voucher["n"], voucher["payer"], voucher["payee"], voucher["amt"], voucher["amt"] * 100, now, now, reason, tx_id, receipt_json, submitter_role),
+            )
+            conn.execute(
+                "UPDATE pending_payment_locks SET status = 'REJECTED', state = 'REJECTED', release_reason = 'insufficient', updated_at = ? WHERE pub_key = ? AND nonce = ? AND status = 'PENDING'",
+                (now, voucher["pub"], voucher["n"]),
+            )
+            log_audit("SETTLEMENT_FAILED_INSUFFICIENT_FUNDS", reason, payer_row["id"], payer_row["vpa"], conn=conn)
+            conn.commit()
+            return jsonify(status="REJECTED", reason_code="INSUFFICIENT", error=reason), 409
+
+        # Flag if offline spending limit exceeded via unreserved offline submission (still honors valid funded spend or flags? Reject unreserved cap breach safely!)
+        offline_limit = live_payer["offline_limit"] or OFFLINE_SPENDING_LIMIT
+        spent_24h = compute_offline_spent_24h(conn, payer_row["vpa"], exclude_key=(voucher["pub"], voucher["n"]))
+        if spent_24h + voucher["amt"] > offline_limit:
+            flag_payer_risk(conn, payer_row["id"], payer_row["vpa"], f"Offline spending limit exceeded ({spent_24h + voucher['amt']} > {offline_limit})")
+
+        # Atomic debit + credit + dual ledger record + settlement commit + reservation consumption
+        debit_cur = conn.execute(
+            "UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ?",
+            (voucher["amt"], payer_row["id"], voucher["amt"]),
+        )
+        if debit_cur.rowcount != 1:
+            raise RuntimeError("Atomic payer debit failed")
+        credit_cur = conn.execute(
+            "UPDATE users SET balance = balance + ? WHERE id = ?",
+            (voucher["amt"], payee_row["id"]),
+        )
+        if credit_cur.rowcount != 1:
+            raise RuntimeError("Atomic payee credit failed")
+
+        conn.execute(
+            "INSERT INTO payer_transactions (device_id,payer,payee,amount,nonce,timestamp,pub_key,signature,received_at,submitted_by,tx_id) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(pub_key, nonce) DO NOTHING",
+            (device if submitter_role == "payer" else "RECEIPT-PKG", voucher["payer"], voucher["payee"], voucher["amt"], voucher["n"], voucher["t"], voucher["pub"], voucher["sig"], now, payer_row["id"], tx_id),
+        )
+        conn.execute(
+            "INSERT INTO merchant_transactions (device_id,payer,payee,amount,nonce,timestamp,pub_key,signature,received_at,submitted_by,tx_id) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(pub_key, nonce) DO NOTHING",
+            (device if submitter_role == "merchant" else "RECEIPT-PKG", voucher["payer"], voucher["payee"], voucher["amt"], voucher["n"], voucher["t"], voucher["pub"], voucher["sig"], now, payee_row["id"], tx_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO settlements (
+                pub_key, nonce, payer_vpa, payee_vpa, amount_rupees, amount_paise,
+                settled_at, status, retry_count, last_attempt_at, failure_reason, tx_id, receipt_json, settled_by_role
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'settled', 0, ?, NULL, ?, ?, ?)
+            ON CONFLICT(pub_key, nonce) DO UPDATE SET
+                status = 'settled',
+                settled_at = excluded.settled_at,
+                last_attempt_at = excluded.last_attempt_at,
+                failure_reason = NULL,
+                tx_id = excluded.tx_id,
+                receipt_json = excluded.receipt_json,
+                settled_by_role = excluded.settled_by_role
+            WHERE settlements.status != 'settled'
+            """,
+            (voucher["pub"], voucher["n"], payer_row["vpa"], payee_row["vpa"], voucher["amt"], voucher["amt"] * 100, now, now, tx_id, receipt_json, submitter_role),
+        )
+        upd_lock = conn.execute(
+            "UPDATE pending_payment_locks SET status = 'SETTLED', state = 'SETTLED', release_reason = 'settled', merchant_receipt_json = ?, updated_at = ? WHERE pub_key = ? AND nonce = ?",
+            (receipt_json, now, voucher["pub"], voucher["n"]),
+        )
+        if upd_lock.rowcount == 0:
+            conn.execute(
+                """
+                INSERT INTO pending_payment_locks (
+                    payer_id, payer_vpa, payee_vpa, tx_id, pub_key, nonce, amount,
+                    created_at, updated_at, status, state, expires_at, merchant_receipt_json, release_reason
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SETTLED', 'SETTLED', ?, ?, 'settled')
+                ON CONFLICT(pub_key, nonce) DO UPDATE SET status = 'SETTLED', state = 'SETTLED', merchant_receipt_json = excluded.merchant_receipt_json, updated_at = excluded.updated_at
+                """,
+                (payer_row["id"], voucher["payer"], voucher["payee"], tx_id, voucher["pub"], voucher["n"], voucher["amt"], voucher["t"], now, voucher["exp"], receipt_json),
+            )
+        log_audit(
+            "SETTLEMENT_COMPLETED_SINGLE_DEVICE",
+            f"Settled ₹{voucher['amt']} from {payer_row['vpa']} to {payee_row['vpa']} via {submitter_role} package",
+            user["id"],
+            user["username"],
+            conn=conn,
+        )
+        new_bal = conn.execute("SELECT balance FROM users WHERE id = ?", (user["id"],)).fetchone()["balance"]
+        conn.commit()
+        return jsonify(status="SETTLED", idempotent=False, tx_id=tx_id, settled_at=now, settled_by=submitter_role, balance=new_bal)
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 @app.route("/api/settlement/process", methods=["POST"])
 def settlement_process():
     user = get_current_user()
@@ -1253,7 +2174,7 @@ def admin_users():
         return jsonify(error="Forbidden: Admin access required"), 403
 
     conn = get_db()
-    rows = conn.execute("SELECT id, username, name, vpa, role, balance, pub_key, key_bound, created_at FROM users ORDER BY id ASC").fetchall()
+    rows = conn.execute("SELECT id, username, name, vpa, role, balance, pub_key, key_bound, is_flagged, flag_reason, offline_limit, created_at FROM users ORDER BY id ASC").fetchall()
     conn.close()
     return jsonify(status="ok", users=[dict(r) for r in rows])
 
@@ -1279,13 +2200,49 @@ def identity(rec):
 
 def compute_tx_id(rec) -> str:
     """Compute canonical cryptographic SHA-256 transaction identifier over signed fields."""
-    payload = f"{rec['v']}|{rec['payer']}|{rec['payee']}|{rec['amt']}|{rec['n']}|{rec['t']}|{rec['pub']}|{rec['sig']}"
+    if rec.get("v") == "2":
+        payload = f"2|{rec['payer']}|{rec['payee']}|{rec['amt']}|{rec['n']}|{rec['t']}|{rec['exp']}|{rec['pub']}|{rec['sig']}"
+    else:
+        payload = f"{rec['v']}|{rec['payer']}|{rec['payee']}|{rec['amt']}|{rec['n']}|{rec['t']}|{rec['pub']}|{rec['sig']}"
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
-def validate(rec, conn=None):
+
+def validate_receipt(receipt, voucher, payee_row):
+    """Validate merchant's Ed25519 receipt signature bound to voucher tx_id and expiry."""
+    required = {"v", "type", "tx_id", "payer", "payee", "amt", "n", "t", "voucher_t", "exp", "merchant_pub", "sig"}
+    if not isinstance(receipt, dict) or not required.issubset(receipt):
+        raise ValueError("invalid merchant receipt schema")
+    if receipt["v"] != "2" or receipt["type"] != "receipt":
+        raise ValueError("invalid merchant receipt version or type")
+    expected_tx_id = compute_tx_id(voucher)
+    if receipt["tx_id"] != expected_tx_id:
+        raise ValueError("receipt tx_id does not match voucher")
+    if receipt["payer"].lower() != voucher["payer"].lower() or receipt["payee"].lower() != voucher["payee"].lower():
+        raise ValueError("receipt party mismatch")
+    if receipt["amt"] != voucher["amt"] or receipt["n"] != voucher["n"] or receipt["exp"] != voucher["exp"] or receipt["voucher_t"] != voucher["t"]:
+        raise ValueError("receipt terms mismatch")
+    if type(receipt["t"]) is not int or receipt["t"] < voucher["t"] - 60 or receipt["t"] > voucher["exp"] or receipt["t"] > int(time.time()) + 300:
+        raise ValueError("receipt timestamp outside valid voucher window")
+    if receipt["merchant_pub"] != payee_row["pub_key"]:
+        raise ValueError("receipt signer does not match registered merchant key")
+    try:
+        pub = base64.b64decode(receipt["merchant_pub"], validate=True)
+        sig = base64.b64decode(receipt["sig"], validate=True)
+        if len(pub) != 32 or len(sig) != 64 or base64.b64encode(pub).decode() != receipt["merchant_pub"] or base64.b64encode(sig).decode() != receipt["sig"]:
+            raise ValueError("invalid receipt key/signature encoding")
+        canonical = f"RECEIPT|2|{receipt['tx_id']}|{receipt['payer']}|{receipt['payee']}|{receipt['amt']}|{receipt['n']}|{receipt['t']}|{receipt['exp']}".encode("utf-8")
+        Ed25519PublicKey.from_public_bytes(pub).verify(sig, canonical)
+    except Exception as exc:
+        raise ValueError("invalid merchant receipt signature") from exc
+
+
+def validate(rec, conn=None, check_expiry=False):
     required = {"v", "payer", "payee", "amt", "n", "t", "pub", "sig"}
-    if not isinstance(rec, dict) or not required.issubset(rec) or rec["v"] != "1":
+    if not isinstance(rec, dict) or not required.issubset(rec) or rec["v"] not in ("1", "2"):
         raise ValueError("invalid voucher schema or version")
+    is_v2 = rec["v"] == "2"
+    if is_v2 and "exp" not in rec:
+        raise ValueError("v2 voucher requires exp timestamp")
     for field in ("payer", "payee"):
         value = rec[field]
         if (
@@ -1297,15 +2254,24 @@ def validate(rec, conn=None):
     for field, limit in (("amt", 1000000), ("n", 2**53 - 1), ("t", 2**53 - 1)):
         if type(rec[field]) is not int or not 1 <= rec[field] <= limit:
             raise ValueError("invalid " + field)
-    if rec["t"] > int(time.time()) + 300:
+    now_ts = int(time.time())
+    if rec["t"] > now_ts + 300:
         raise ValueError("voucher timestamp too far in the future")
+    if is_v2:
+        if type(rec["exp"]) is not int or rec["exp"] <= rec["t"] or rec["exp"] > rec["t"] + 3600:
+            raise ValueError("invalid voucher expiry")
+        if check_expiry and now_ts > rec["exp"]:
+            raise ValueError("voucher expired")
 
     try:
         pub = base64.b64decode(rec["pub"], validate=True)
         sig = base64.b64decode(rec["sig"], validate=True)
         if len(pub) != 32 or len(sig) != 64 or base64.b64encode(pub).decode() != rec["pub"] or base64.b64encode(sig).decode() != rec["sig"]:
             raise ValueError("invalid key encoding")
-        canonical = f"{rec['payer']}|{rec['payee']}|{rec['amt']}|{rec['n']}|{rec['t']}".encode("utf-8")
+        if is_v2:
+            canonical = f"2|{rec['payer']}|{rec['payee']}|{rec['amt']}|{rec['n']}|{rec['t']}|{rec['exp']}".encode("utf-8")
+        else:
+            canonical = f"{rec['payer']}|{rec['payee']}|{rec['amt']}|{rec['n']}|{rec['t']}".encode("utf-8")
         Ed25519PublicKey.from_public_bytes(pub).verify(sig, canonical)
     except (ValueError, TypeError, binascii.Error) as exc:
         raise ValueError("invalid key or signature") from exc
@@ -1322,7 +2288,7 @@ def validate(rec, conn=None):
             (rec["payer"],),
         ).fetchone()
         payee_row = conn.execute(
-            "SELECT id, vpa, role FROM users WHERE LOWER(vpa) = LOWER(?)",
+            "SELECT id, vpa, role, pub_key FROM users WHERE LOWER(vpa) = LOWER(?)",
             (rec["payee"],),
         ).fetchone()
         if not payer_row:
@@ -1369,6 +2335,7 @@ def sync(role):
     conn = get_db()
     try:
         conn.execute("BEGIN IMMEDIATE")
+        expire_stale_reservations(conn)
         for rec in data["records"]:
             try:
                 payer_row, payee_row = validate(rec, conn=conn)
@@ -1427,11 +2394,12 @@ def sync(role):
                         conn.execute(
                             """
                             INSERT INTO pending_payment_locks (
-                                payer_id, payer_vpa, payee_vpa, tx_id, pub_key, nonce, amount, created_at, updated_at, status, release_reason
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', NULL)
+                                payer_id, payer_vpa, payee_vpa, tx_id, pub_key, nonce, amount,
+                                created_at, updated_at, status, state, expires_at, release_reason
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 'VOUCHER_ISSUED', ?, NULL)
                             ON CONFLICT(pub_key, nonce) DO NOTHING
                             """,
-                            (payer_row["id"], rec["payer"], rec["payee"], tx_id, rec["pub"], rec["n"], rec["amt"], now_sync, now_sync),
+                            (payer_row["id"], rec["payer"], rec["payee"], tx_id, rec["pub"], rec["n"], rec["amt"], now_sync, now_sync, rec.get("exp")),
                         )
                     conn.execute(
                         f"INSERT INTO {role}_transactions (device_id,payer,payee,amount,nonce,timestamp,pub_key,signature,received_at,submitted_by,tx_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",

@@ -1,0 +1,27 @@
+{
+  "cacheKeys": [
+    "airupi-static-v21"
+  ],
+  "innerWidth": 360,
+  "overflow": 0,
+  "navigatorOnLine": false,
+  "isSecureContext": true,
+  "voicesCount": 92,
+  "indicVoices": [
+    {
+      "lang": "hi_IN",
+      "name": "Hindi India",
+      "local": true
+    },
+    {
+      "lang": "hi_IN_#Latn",
+      "name": "Hindi India",
+      "local": true
+    },
+    {
+      "lang": "te_IN",
+      "name": "Telugu India",
+      "local": true
+    }
+  ]
+}

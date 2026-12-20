@@ -1,0 +1,24 @@
+{
+  "valid_reserve_1000": {
+    "http": 200,
+    "status": "ok",
+    "error": null
+  },
+  "over_per_voucher_cap_6000": {
+    "http": 400,
+    "body": {
+      "code": "PER_VOUCHER_CAP_EXCEEDED",
+      "error": "Amount exceeds offline per-voucher limit of ₹5000",
+      "per_voucher_cap": 5000
+    }
+  },
+  "over_offline_limit_2500_on_2000_limit": {
+    "http": 400,
+    "body": {
+      "code": "OFFLINE_LIMIT_EXCEEDED",
+      "error": "Exceeds offline spending limit (₹2000 remaining of ₹2000)",
+      "offline_limit": 2000,
+      "offline_spent_24h": 0
+    }
+  }
+}

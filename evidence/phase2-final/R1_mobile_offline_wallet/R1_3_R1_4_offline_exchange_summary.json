@@ -1,0 +1,41 @@
+{
+  "device_a": {
+    "onLine": false,
+    "activeView": "v-scan",
+    "banner": "✓ Offline — Pending: Merchant receipt verified for Nonce #1. Will settle when online.",
+    "sendResult": "✓ Offline — Pending: Signed v2 voucher #1 (₹150) · Valid until expiry.",
+    "bodyHead": "AirUPI\n●\nOffline\nAarav\nHome\nHome\nHistory\nProfile\nScan QR\nSTANDBY\nStart Camera Scanner\nEnter UPI ID Manually\nPoint at a payment QR, voucher QR, or signed receipt QR.\nAutomated Test Scan",
+    "payerLedger": [
+      {
+        "tx_id": "3eb250d7835b",
+        "amt": 150,
+        "n": 1,
+        "status": "pending_settlement",
+        "state": "PENDING_SETTLEMENT",
+        "hasReceipt": true,
+        "receiptBy": "merchant@airupi"
+      }
+    ],
+    "lock": {
+      "tx_id": "3eb250d7835b",
+      "nonce": 1,
+      "amt": 150,
+      "state": "PENDING_SETTLEMENT",
+      "has_receipt": true,
+      "status": "PENDING"
+    }
+  },
+  "device_b": {
+    "onLine": false,
+    "merchantLedger": [
+      {
+        "tx_id": "3eb250d7835b",
+        "amt": 150,
+        "n": 1,
+        "status": "receipt_issued",
+        "state": "RECEIPT_ISSUED",
+        "hasReceipt": true
+      }
+    ]
+  }
+}

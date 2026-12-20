@@ -578,7 +578,7 @@ main().catch((e) => { console.error(e); process.exit(1); });
         repo_dir = os.path.dirname(os.path.abspath(__file__))
         with open(os.path.join(repo_dir, "static", "js", "sw.js"), encoding="utf-8") as fh:
             sw_js = fh.read()
-        self.assertIn("airupi-static-v14", sw_js)
+        self.assertIn("airupi-static-v21", sw_js)
         self.assertIn("'/static/js/app.js'", sw_js)
         self.assertIn("k.startsWith('airupi-') && k !== CACHE_NAME", sw_js)
         self.assertIn("Set-Cookie", sw_js)

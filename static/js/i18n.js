@@ -162,6 +162,55 @@
       auth_hide: 'Hide',
       auth_create_btn: 'Create Customer Account',
       close: 'Close',
+
+      // Secondary security states
+      sec_detail_mismatch: 'This device does not match your account security key. Use your original device to send money.',
+      sec_detail_upgrade: 'Sign out and sign in once while online to upgrade your device security.',
+      sec_detail_pwd_mismatch: 'The password entered did not unlock your payment security. Please try again.',
+      sec_detail_storage: 'Browser storage is unavailable. Turn off private-mode restrictions and try again.',
+      sec_detail_enroll: 'Enter your account password below to finish enabling payment security on this device.',
+      sec_enable_btn: 'Enable Security',
+
+      // Additional UI copy
+      signed_voucher_ready: 'Signed Voucher Ready — Show to Receiver',
+      change_pwd_note: "Re-encrypts this device's payment security. Forgotten-password recovery is not implemented.",
+      modal_verified_title: 'PAYMENT VERIFIED OFFLINE',
+      modal_verified_sub: 'Offline — Pending: Payment verified offline — awaiting reconciliation & bank settlement.',
+      modal_scan_next: 'Scan Next',
+      tx_details_title: 'Transaction Details',
+
+      // Voice Feedback (TTS)
+      voice_section: 'Voice Alerts',
+      voice_note: 'Reads important payment confirmations and alerts aloud in your selected language.',
+      voice_on: 'On',
+      voice_off: 'Off',
+      tts_voucher_ready: 'Payment QR ready for',
+      tts_accepted_offline: 'Payment verified offline for',
+      tts_receipt_verified: 'Merchant receipt verified. Waiting for bank settlement.',
+      tts_settled: 'Payment settled by bank.',
+      tts_double_spend: 'Warning. Double-spend attempt blocked.',
+      tts_expired: 'Voucher expired.',
+      tts_insufficient: 'Insufficient balance.',
+      tts_rejected: 'Payment rejected.',
+
+      // First-run Onboarding (5 steps)
+      onb_guide_btn: 'Quick Guide',
+      onb_replay: 'Show Onboarding Guide',
+      onb_skip: 'Skip',
+      onb_back: 'Back',
+      onb_next: 'Next',
+      onb_done: 'Get Started',
+      onb_step_of: 'Step {n} of {total}',
+      onb_1_title: 'Welcome to Air-UPI',
+      onb_1_body: 'Make offline QR payments signed with Ed25519 keys. This is a hackathon prototype with a simulated bank switch.',
+      onb_2_title: 'Send Money (Payer)',
+      onb_2_body: 'Enter or scan a UPI ID, add the amount and UPI PIN, and display the time-limited payment QR to the receiver.',
+      onb_3_title: 'Receive Money (Merchant)',
+      onb_3_body: 'Show a Static or Amount QR, or scan the sender voucher to verify offline and display your signed receipt QR.',
+      onb_4_title: 'One Device Online Settles',
+      onb_4_body: 'Either phone can reconnect first and submit both signatures. The simulated bank settles atomically with no double-debit.',
+      onb_5_title: 'Privacy & Safety',
+      onb_5_body: 'Your balance stays hidden until you enter your UPI PIN, and only one active payment reservation is allowed at a time.',
     },
 
     te: {
@@ -325,6 +374,55 @@
       auth_hide: 'దాచు',
       auth_create_btn: 'కస్టమర్ ఖాతా సృష్టించండి',
       close: 'మూసివేయి',
+
+      // Secondary security states
+      sec_detail_mismatch: 'ఈ పరికరం మీ ఖాతా భద్రతా కీతో సరిపోలడం లేదు. డబ్బు పంపడానికి అసలు పరికరాన్ని ఉపయోగించండి.',
+      sec_detail_upgrade: 'మీ పరికర భద్రతను అప్‌గ్రేడ్ చేయడానికి ఆన్‌లైన్‌లో సైన్ అవుట్ చేసి మళ్లీ సైన్ ఇన్ చేయండి.',
+      sec_detail_pwd_mismatch: 'నమోదు చేసిన పాస్‌వర్డ్ మీ భద్రతను అన్‌లాక్ చేయలేదు. మళ్లీ ప్రయత్నించండి.',
+      sec_detail_storage: 'బ్రౌజర్ స్టోరేజ్ అందుబాటులో లేదు. ప్రైవేట్ మోడ్ ఆపివేసి ప్రయత్నించండి.',
+      sec_detail_enroll: 'ఈ పరికరంలో చెల్లింపు భద్రతను పూర్తి చేయడానికి క్రింద ఖాతా పాస్‌వర్డ్ నమోదు చేయండి.',
+      sec_enable_btn: 'భద్రతను ప్రారంభించండి',
+
+      // Additional UI copy
+      signed_voucher_ready: 'సంతకం చేసిన వోచర్ సిద్ధం — స్వీకర్తకు చూపించండి',
+      change_pwd_note: 'ఈ పరికరపు చెల్లింపు భద్రతను మళ్లీ ఎన్‌క్రిప్ట్ చేస్తుంది. మర్చిపోయిన పాస్‌వర్డ్ రికవరీ లేదు.',
+      modal_verified_title: 'చెల్లింపు ఆఫ్‌లైన్‌లో నిర్ధారించబడింది',
+      modal_verified_sub: 'ఆఫ్‌లైన్ — పెండింగ్: చెల్లింపు ఆఫ్‌లైన్‌లో తనిఖీ చేయబడింది — బ్యాంక్ సెటిల్‌మెంట్ కోసం వేచి ఉంది.',
+      modal_scan_next: 'తదుపరి స్కాన్',
+      tx_details_title: 'లావాదేవీ వివరాలు',
+
+      // Voice Feedback (TTS)
+      voice_section: 'వాయిస్ అలర్ట్‌లు',
+      voice_note: 'ముఖ్యమైన చెల్లింపు ఫలితాలు మరియు హెచ్చరికలను ఎంచుకున్న భాషలో చదువుతుంది.',
+      voice_on: 'ఆన్',
+      voice_off: 'ఆఫ్',
+      tts_voucher_ready: 'చెల్లింపు క్యూఆర్ సిద్ధంగా ఉంది',
+      tts_accepted_offline: 'చెల్లింపు ఆఫ్‌లైన్‌లో నిర్ధారించబడింది',
+      tts_receipt_verified: 'వ్యాపారి రసీదు నిర్ధారించబడింది. బ్యాంక్ సెటిల్‌మెంట్ కోసం వేచి ఉంది.',
+      tts_settled: 'చెల్లింపు బ్యాంక్ ద్వారా పూర్తయింది.',
+      tts_double_spend: 'హెచ్చరిక. డబుల్ స్పెండ్ ప్రయత్నం నిలిపివేయబడింది.',
+      tts_expired: 'వోచర్ గడువు ముగిసింది.',
+      tts_insufficient: 'నిల్వ సరిపోదు.',
+      tts_rejected: 'చెల్లింపు తిరస్కరించబడింది.',
+
+      // First-run Onboarding (5 steps)
+      onb_guide_btn: 'త్వరిత గైడ్',
+      onb_replay: 'ఆన్‌బోర్డింగ్ గైడ్ చూపించు',
+      onb_skip: 'దాటవేయి',
+      onb_back: 'వెనుకకు',
+      onb_next: 'తదుపరి',
+      onb_done: 'ప్రారంభించండి',
+      onb_step_of: 'దశ {n} / {total}',
+      onb_1_title: 'Air-UPIకి స్వాగతం',
+      onb_1_body: 'Ed25519 సంతకాలతో ఆఫ్‌లైన్ QR చెల్లింపులు చేయండి. ఇది అనుకరణ బ్యాంక్ స్విచ్‌తో కూడిన హ్యాకథాన్ నమూనా.',
+      onb_2_title: 'డబ్బు పంపండి (చెల్లింపుదారు)',
+      onb_2_body: 'UPI ID నమోదు లేదా స్కాన్ చేసి, మొత్తం మరియు UPI PIN ఇచ్చి, QR కోడ్‌ను స్వీకర్తకు చూపించండి.',
+      onb_3_title: 'డబ్బు స్వీకరించండి (వ్యాపారి)',
+      onb_3_body: 'స్థిర లేదా మొత్తం QR చూపించండి, లేదా వోచర్ స్కాన్ చేసి సంతకం చేసిన రసీదు QR చూపించండి.',
+      onb_4_title: 'ఒక ఫోన్ ఆన్‌లైన్ అయితే చాలు',
+      onb_4_body: 'ఏ ఫోన్ ముందుగా ఆన్‌లైన్‌లోకి వచ్చినా రెండు సంతకాలను పంపి సెటిల్‌మెంట్ పూర్తి చేయగలదు.',
+      onb_5_title: 'గోప్యత మరియు భద్రత',
+      onb_5_body: 'మీ UPI PIN ఇచ్చే వరకు నిల్వ దాచి ఉంచబడుతుంది. ఒకేసారి ఒకే యాక్టివ్ రిజర్వేషన్ అనుమతించబడుతుంది.',
     },
 
     hi: {
@@ -488,6 +586,55 @@
       auth_hide: 'छुपाएं',
       auth_create_btn: 'ग्राहक खाता बनाएं',
       close: 'बंद करें',
+
+      // Secondary security states
+      sec_detail_mismatch: 'यह डिवाइस आपकी खाता सुरक्षा कुंजी से मेल नहीं खाता। भुगतान भेजने के लिए मूल डिवाइस उपयोग करें।',
+      sec_detail_upgrade: 'अपनी डिवाइस सुरक्षा अपग्रेड करने के लिए ऑनलाइन रहते हुए साइन आउट करके पुनः साइन इन करें।',
+      sec_detail_pwd_mismatch: 'दर्ज किया गया पासवर्ड आपकी भुगतान सुरक्षा को अनलॉक नहीं कर सका। पुनः प्रयास करें।',
+      sec_detail_storage: 'ब्राउज़र स्टोरेज उपलब्ध नहीं है। प्राइवेट मोड बंद करके पुनः प्रयास करें।',
+      sec_detail_enroll: 'इस डिवाइस पर भुगतान सुरक्षा सक्षम करने के लिए नीचे खाता पासवर्ड दर्ज करें।',
+      sec_enable_btn: 'सुरक्षा सक्षम करें',
+
+      // Additional UI copy
+      signed_voucher_ready: 'हस्ताक्षरित वाउचर तैयार — प्राप्तकर्ता को दिखाएं',
+      change_pwd_note: 'इस डिवाइस की भुगतान सुरक्षा को पुनः एन्क्रिप्ट करता है। भूले हुए पासवर्ड की रिकवरी उपलब्ध नहीं है।',
+      modal_verified_title: 'भुगतान ऑफ़लाइन सत्यापित',
+      modal_verified_sub: 'ऑफ़लाइन — लंबित: भुगतान ऑफ़लाइन सत्यापित हुआ — बैंक सेटलमेंट की प्रतीक्षा है।',
+      modal_scan_next: 'अगला स्कैन',
+      tx_details_title: 'लेनदेन विवरण',
+
+      // Voice Feedback (TTS)
+      voice_section: 'वॉइस अलर्ट',
+      voice_note: 'महत्वपूर्ण भुगतान पुष्टि और चेतावनियां आपकी चुनी गई भाषा में बोलकर सुनाता है।',
+      voice_on: 'चालू',
+      voice_off: 'बंद',
+      tts_voucher_ready: 'भुगतान क्यूआर तैयार है',
+      tts_accepted_offline: 'भुगतान ऑफ़लाइन सत्यापित हुआ',
+      tts_receipt_verified: 'मर्चेंट रसीद सत्यापित। बैंक सेटलमेंट की प्रतीक्षा है।',
+      tts_settled: 'बैंक द्वारा भुगतान पूर्ण हुआ।',
+      tts_double_spend: 'चेतावनी। डबल स्पेंड प्रयास रोका गया।',
+      tts_expired: 'वाउचर समाप्त हो गया।',
+      tts_insufficient: 'अपर्याप्त राशि।',
+      tts_rejected: 'भुगतान अस्वीकृत।',
+
+      // First-run Onboarding (5 steps)
+      onb_guide_btn: 'त्वरित गाइड',
+      onb_replay: 'ऑनबोर्डिंग गाइड दिखाएं',
+      onb_skip: 'छोड़ें',
+      onb_back: 'पीछे',
+      onb_next: 'आगे',
+      onb_done: 'शुरू करें',
+      onb_step_of: 'चरण {n} / {total}',
+      onb_1_title: 'Air-UPI में आपका स्वागत है',
+      onb_1_body: 'Ed25519 हस्ताक्षर के साथ ऑफ़लाइन QR भुगतान करें। यह सिम्युलेटेड बैंक स्विच के साथ हैकाथॉन प्रोटोटाइप है।',
+      onb_2_title: 'पैसे भेजें (भुगतानकर्ता)',
+      onb_2_body: 'UPI ID दर्ज या स्कैन करें, राशि और UPI PIN डालें, और प्राप्तकर्ता को समय-सीमित भुगतान QR दिखाएं।',
+      onb_3_title: 'पैसे प्राप्त करें (मर्चेंट)',
+      onb_3_body: 'स्थिर या राशि QR दिखाएं, या वाउचर स्कैन कर हस्ताक्षरित रसीद QR दिखाएं।',
+      onb_4_title: 'एक डिवाइस ऑनलाइन काफी है',
+      onb_4_body: 'कोई भी फोन पहले ऑनलाइन आकर दोनों हस्ताक्षर भेजकर सुरक्षित सेटलमेंट पूरा कर सकता है।',
+      onb_5_title: 'गोपनीयता और सुरक्षा',
+      onb_5_body: 'UPI PIN दर्ज करने तक बैलेंस छुपा रहता है। एक समय में केवल एक सक्रिय रिज़र्वेशन की अनुमति है।',
     },
   };
 

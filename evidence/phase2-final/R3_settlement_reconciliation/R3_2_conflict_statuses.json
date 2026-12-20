@@ -1,0 +1,26 @@
+{
+  "double_spend": {
+    "http": 409,
+    "body": {
+      "error": "Voucher nonce already settled with different details",
+      "reason_code": "DOUBLE_SPEND",
+      "status": "DOUBLE_SPEND"
+    }
+  },
+  "expired": {
+    "http": 409,
+    "body": {
+      "error": "Voucher expired before settlement; reservation released",
+      "reason_code": "EXPIRED",
+      "status": "EXPIRED"
+    }
+  },
+  "insufficient_balance": {
+    "http": 409,
+    "body": {
+      "error": "Insufficient funds: available ₹100, required ₹400",
+      "reason_code": "INSUFFICIENT",
+      "status": "REJECTED"
+    }
+  }
+}

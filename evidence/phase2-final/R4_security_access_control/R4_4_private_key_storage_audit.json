@@ -1,0 +1,15 @@
+{
+  "tracked_key_or_db_artifacts": [
+    "bank.db",
+    "bank_private.key",
+    "bank_pub.key",
+    "payer_wallet.json"
+  ],
+  "bank_private_key_still_tracked_in_git": true,
+  "client_key_storage_architecture": "TweetNaCl Ed25519 raw seed encrypted via WebCrypto PBKDF2-SHA256 (310,000 iters) + AES-256-GCM (non-extractable sessionAesKey) inside IndexedDB (airupi_secure_store); raw seed is transiently unsealed in JS memory during signing and zeroed afterward.",
+  "uses_pbkdf2_aes_gcm_indexeddb": true,
+  "uses_tweetnacl_raw_seed": true,
+  "native_non_extractable_ed25519_cryptokey_used": false,
+  "pdf_r4_4_compliant": false,
+  "honest_gap_reason": "Two gaps vs literal PDF R4.4 wording: (1) bank_private.key (legacy unused file from commit afc47b7) is still tracked in Git; (2) client signing key uses AES-GCM-encrypted TweetNaCl seed in IndexedDB rather than native non-extractable WebCrypto Ed25519 CryptoKey / Android Keystore."
+}

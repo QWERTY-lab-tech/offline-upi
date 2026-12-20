@@ -1,0 +1,24 @@
+{
+  "submit_response": {
+    "http": 409,
+    "body": {
+      "error": "Voucher expired before settlement; reservation released",
+      "reason_code": "EXPIRED",
+      "status": "EXPIRED"
+    }
+  },
+  "db_settlements": [
+    {
+      "tx_id": "3eb250d7835bd21671d4bcdcf6d874ce1482571e9964c549c1f85f9fd8d08a9c",
+      "payer_vpa": "sender@airupi",
+      "payee_vpa": "merchant@airupi",
+      "amount_rupees": 150,
+      "status": "expired",
+      "failure_reason": "Voucher expired before bank settlement"
+    }
+  ],
+  "db_balances": {
+    "merchant": 50000,
+    "sender": 15000
+  }
+}

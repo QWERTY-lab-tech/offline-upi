@@ -1,0 +1,46 @@
+{
+  "first_voucher_nonce_1": {
+    "http": 200,
+    "status": "SETTLED",
+    "voucher": {
+      "v": "2",
+      "tx_id": "ea9e19219ce2e94b...",
+      "payer": "r2p2@airupi",
+      "payee": "r2m2a@airupi",
+      "amt": 200,
+      "n": 1,
+      "t": 1797713628,
+      "exp": 1797713928,
+      "sig_prefix": "PWiACocEwWSy..."
+    }
+  },
+  "reused_nonce_1_different_merchant": {
+    "http": 409,
+    "body": {
+      "error": "Voucher nonce already settled with different details",
+      "reason_code": "DOUBLE_SPEND",
+      "status": "DOUBLE_SPEND"
+    },
+    "voucher": {
+      "v": "2",
+      "tx_id": "99628a07862b1c34...",
+      "payer": "r2p2@airupi",
+      "payee": "r2m2b@airupi",
+      "amt": 200,
+      "n": 1,
+      "t": 1797713628,
+      "exp": 1797713928,
+      "sig_prefix": "BF/VDQb3+QpJ..."
+    }
+  },
+  "exact_replay_nonce_1": {
+    "http": 200,
+    "body": {
+      "balance": 200,
+      "idempotent": true,
+      "settled_at": 1797713628,
+      "status": "SETTLED",
+      "tx_id": "ea9e19219ce2e94b0ed8b1fcdfea1e1dbaea72bba2e3c46f29e3b8851cbffd19"
+    }
+  }
+}

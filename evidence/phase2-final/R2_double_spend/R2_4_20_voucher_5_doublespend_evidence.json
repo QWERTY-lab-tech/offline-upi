@@ -1,0 +1,459 @@
+{
+  "total_vouchers": 20,
+  "legitimate_count": 15,
+  "legitimate_settled": 15,
+  "false_positives": 0,
+  "double_spend_count": 5,
+  "double_spends_detected": 5,
+  "detection_rate_pct": 100.0,
+  "balances_after": {
+    "r2m4a": 1500,
+    "r2m4b": 0,
+    "r2p4": 18500
+  },
+  "conservation_sum": 20000,
+  "dataset": [
+    {
+      "seq": 1,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "f79cd085cfae7469...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 1,
+        "t": 1797713631,
+        "exp": 1797713931,
+        "sig_prefix": "hpqDuO21Uzf8..."
+      }
+    },
+    {
+      "seq": 2,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "b7c5e658f816f69a...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 2,
+        "t": 1797713631,
+        "exp": 1797713931,
+        "sig_prefix": "oVnH3/ijxgU2..."
+      }
+    },
+    {
+      "seq": 3,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "6f6eebe9ebdd3cfc...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 3,
+        "t": 1797713631,
+        "exp": 1797713931,
+        "sig_prefix": "V4kzC41KmV/F..."
+      }
+    },
+    {
+      "seq": 4,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "f975203586cd24b8...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 4,
+        "t": 1797713631,
+        "exp": 1797713931,
+        "sig_prefix": "04ikkzD4LLy6..."
+      }
+    },
+    {
+      "seq": 5,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "10e61beca63baa6c...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 5,
+        "t": 1797713631,
+        "exp": 1797713931,
+        "sig_prefix": "y+4E61z+WOme..."
+      }
+    },
+    {
+      "seq": 6,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "c64d5097cfcdf5a2...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 6,
+        "t": 1797713631,
+        "exp": 1797713931,
+        "sig_prefix": "8jn8qk3Lg+vD..."
+      }
+    },
+    {
+      "seq": 7,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "b472bdb5d80fd61f...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 7,
+        "t": 1797713631,
+        "exp": 1797713931,
+        "sig_prefix": "RxDK0pfRUOyX..."
+      }
+    },
+    {
+      "seq": 8,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "97f42a6d3109c8c5...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 8,
+        "t": 1797713631,
+        "exp": 1797713931,
+        "sig_prefix": "XkwhDOEW8zeP..."
+      }
+    },
+    {
+      "seq": 9,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "94771390c3173273...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 9,
+        "t": 1797713631,
+        "exp": 1797713931,
+        "sig_prefix": "ahsu1k41NOlb..."
+      }
+    },
+    {
+      "seq": 10,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "9692d6b7f8b50112...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 10,
+        "t": 1797713631,
+        "exp": 1797713931,
+        "sig_prefix": "mciHklsy9pR7..."
+      }
+    },
+    {
+      "seq": 11,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "ccfa577f11ac9cd3...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 11,
+        "t": 1797713632,
+        "exp": 1797713932,
+        "sig_prefix": "RBjybioNv2/S..."
+      }
+    },
+    {
+      "seq": 12,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "117ba68af7c6a044...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 12,
+        "t": 1797713632,
+        "exp": 1797713932,
+        "sig_prefix": "SzHChqMtSSLB..."
+      }
+    },
+    {
+      "seq": 13,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "6b024da28dc40916...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 13,
+        "t": 1797713632,
+        "exp": 1797713932,
+        "sig_prefix": "rUUntDLLrrYs..."
+      }
+    },
+    {
+      "seq": 14,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "b415ba8b78dbf252...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 14,
+        "t": 1797713632,
+        "exp": 1797713932,
+        "sig_prefix": "Iy+h9C/6Fz8o..."
+      }
+    },
+    {
+      "seq": 15,
+      "kind": "legitimate",
+      "voucher": {
+        "v": "2",
+        "tx_id": "8e48b2caae10fff0...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4a@airupi",
+        "amt": 100,
+        "n": 15,
+        "t": 1797713632,
+        "exp": 1797713932,
+        "sig_prefix": "AZTVueRcbxep..."
+      }
+    },
+    {
+      "seq": 16,
+      "kind": "double_spend",
+      "voucher": {
+        "v": "2",
+        "tx_id": "5f9257d6883a433f...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4b@airupi",
+        "amt": 100,
+        "n": 1,
+        "t": 1797713632,
+        "exp": 1797713932,
+        "sig_prefix": "aGy22bYitN5m..."
+      }
+    },
+    {
+      "seq": 17,
+      "kind": "double_spend",
+      "voucher": {
+        "v": "2",
+        "tx_id": "bc31c9b974613c20...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4b@airupi",
+        "amt": 100,
+        "n": 2,
+        "t": 1797713632,
+        "exp": 1797713932,
+        "sig_prefix": "R+neEsMJDIGo..."
+      }
+    },
+    {
+      "seq": 18,
+      "kind": "double_spend",
+      "voucher": {
+        "v": "2",
+        "tx_id": "ca5bf90873cdc9d2...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4b@airupi",
+        "amt": 100,
+        "n": 3,
+        "t": 1797713632,
+        "exp": 1797713932,
+        "sig_prefix": "SC3PoSqdPZbY..."
+      }
+    },
+    {
+      "seq": 19,
+      "kind": "double_spend",
+      "voucher": {
+        "v": "2",
+        "tx_id": "8272110ee194f4df...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4b@airupi",
+        "amt": 100,
+        "n": 4,
+        "t": 1797713632,
+        "exp": 1797713932,
+        "sig_prefix": "Yoq4wmZYRsD3..."
+      }
+    },
+    {
+      "seq": 20,
+      "kind": "double_spend",
+      "voucher": {
+        "v": "2",
+        "tx_id": "aa8a29fce6f5e554...",
+        "payer": "r2p4@airupi",
+        "payee": "r2m4b@airupi",
+        "amt": 100,
+        "n": 5,
+        "t": 1797713632,
+        "exp": 1797713932,
+        "sig_prefix": "HuJ51/B+wU+L..."
+      }
+    }
+  ],
+  "results": [
+    {
+      "seq": 1,
+      "kind": "legitimate",
+      "nonce": 1,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 2,
+      "kind": "legitimate",
+      "nonce": 2,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 3,
+      "kind": "legitimate",
+      "nonce": 3,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 4,
+      "kind": "legitimate",
+      "nonce": 4,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 5,
+      "kind": "legitimate",
+      "nonce": 5,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 6,
+      "kind": "legitimate",
+      "nonce": 6,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 7,
+      "kind": "legitimate",
+      "nonce": 7,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 8,
+      "kind": "legitimate",
+      "nonce": 8,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 9,
+      "kind": "legitimate",
+      "nonce": 9,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 10,
+      "kind": "legitimate",
+      "nonce": 10,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 11,
+      "kind": "legitimate",
+      "nonce": 11,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 12,
+      "kind": "legitimate",
+      "nonce": 12,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 13,
+      "kind": "legitimate",
+      "nonce": 13,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 14,
+      "kind": "legitimate",
+      "nonce": 14,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 15,
+      "kind": "legitimate",
+      "nonce": 15,
+      "http": 200,
+      "status": "SETTLED"
+    },
+    {
+      "seq": 16,
+      "kind": "double_spend",
+      "nonce": 1,
+      "http": 409,
+      "status": "DOUBLE_SPEND"
+    },
+    {
+      "seq": 17,
+      "kind": "double_spend",
+      "nonce": 2,
+      "http": 409,
+      "status": "DOUBLE_SPEND"
+    },
+    {
+      "seq": 18,
+      "kind": "double_spend",
+      "nonce": 3,
+      "http": 409,
+      "status": "DOUBLE_SPEND"
+    },
+    {
+      "seq": 19,
+      "kind": "double_spend",
+      "nonce": 4,
+      "http": 409,
+      "status": "DOUBLE_SPEND"
+    },
+    {
+      "seq": 20,
+      "kind": "double_spend",
+      "nonce": 5,
+      "http": 409,
+      "status": "DOUBLE_SPEND"
+    }
+  ]
+}

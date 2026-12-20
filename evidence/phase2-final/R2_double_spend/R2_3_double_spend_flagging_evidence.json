@@ -1,0 +1,56 @@
+{
+  "payer_after_conflict": {
+    "username": "r2p2",
+    "is_flagged": 1,
+    "flag_reason": "Double-spend attempt on settled nonce #1",
+    "flagged_at": 1797713628
+  },
+  "subsequent_reserve_blocked": {
+    "http": 403,
+    "body": {
+      "code": "ACCOUNT_FLAGGED",
+      "error": "Account is flagged for suspicious double-spend activity. Contact an administrator to review and clear the risk flag.",
+      "is_flagged": true
+    }
+  },
+  "conflict_audits": [
+    {
+      "timestamp": 1797713628,
+      "username": "r2p2@airupi",
+      "action": "PAYER_FLAGGED",
+      "details": "Flagged r2p2@airupi: Double-spend attempt on settled nonce #1"
+    },
+    {
+      "timestamp": 1797713628,
+      "username": "r2m2a",
+      "action": "SETTLEMENT_COMPLETED_SINGLE_DEVICE",
+      "details": "Settled ₹200 from r2p2@airupi to r2m2a@airupi via merchant package"
+    },
+    {
+      "timestamp": 1797713627,
+      "username": "r2p2",
+      "action": "KEY_ENROLLED",
+      "details": "Enrolled public key for user r2p2"
+    },
+    {
+      "timestamp": 1797713626,
+      "username": "r2p2",
+      "action": "REGISTER_SUCCESS",
+      "details": "New user registered: r2p2 (r2p2@airupi)"
+    }
+  ],
+  "flagged_block_audits": [
+    {
+      "timestamp": 1797713629,
+      "username": "r2p2",
+      "action": "RESERVATION_BLOCKED_FLAGGED_PAYER",
+      "details": "Blocked new QR reservation for flagged payer r2p2@airupi"
+    },
+    {
+      "timestamp": 1797713628,
+      "username": "r2p2@airupi",
+      "action": "PAYER_FLAGGED",
+      "details": "Flagged r2p2@airupi: Double-spend attempt on settled nonce #1"
+    }
+  ]
+}

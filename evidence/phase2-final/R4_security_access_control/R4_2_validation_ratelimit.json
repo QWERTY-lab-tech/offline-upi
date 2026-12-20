@@ -1,0 +1,12 @@
+{
+  "validation_http_codes": {
+    "negative_amt": 400,
+    "non_numeric_amt": 400,
+    "malformed_json_settle": 400,
+    "bad_pin_wallet_bal": 403
+  },
+  "login_rate_limit_statuses_count": 10,
+  "got_429": true,
+  "first_429_attempt_index": 10,
+  "server_alive_after_429_http": 200
+}

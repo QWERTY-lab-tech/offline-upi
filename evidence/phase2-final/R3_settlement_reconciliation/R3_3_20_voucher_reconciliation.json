@@ -1,0 +1,419 @@
+{
+  "expected_count": 20,
+  "payer_ledger_matched": 20,
+  "merchant_ledger_matched": 20,
+  "bank_settlements_matched": 20,
+  "bank_status_values_observed": [
+    "settled"
+  ],
+  "all_three_identical": true,
+  "bank_reconciliation_endpoint_summary": {
+    "results": [
+      {
+        "amount": 200,
+        "identity": "+7Ei28KYPvXl+7...:1",
+        "merchant_observed": true,
+        "payee_vpa": "r2m2a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p2@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "26Bo7MBdXtQHbH...:1",
+        "merchant_observed": true,
+        "payee_vpa": "r3mb1@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pb@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:1",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:2",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:3",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:4",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:5",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:6",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:7",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:8",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:9",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:10",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:11",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:12",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:13",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:14",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:15",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:16",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:17",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:18",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:19",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "b8NGz19I2Pfjrm...:20",
+        "merchant_observed": true,
+        "payee_vpa": "r3mr@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pr@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:1",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:2",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:3",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:4",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:5",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:6",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:7",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:8",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:9",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:10",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:11",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:12",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:13",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:14",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 100,
+        "identity": "dnXeHazGGV3wHr...:15",
+        "merchant_observed": true,
+        "payee_vpa": "r2m4a@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p4@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 1000,
+        "identity": "g0kiodxfOiKW+e...:1",
+        "merchant_observed": false,
+        "payee_vpa": "r2m1@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r2p1@airupi",
+        "reconciliation_status": "missing_merchant",
+        "settlement_status": "pending"
+      },
+      {
+        "amount": 300,
+        "identity": "lc0ohaWr/qYgxz...:1",
+        "merchant_observed": true,
+        "payee_vpa": "r3ma@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pa@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      },
+      {
+        "amount": 250,
+        "identity": "lc0ohaWr/qYgxz...:2",
+        "merchant_observed": true,
+        "payee_vpa": "r3ma@airupi",
+        "payer_observed": true,
+        "payer_vpa": "r3pa@airupi",
+        "reconciliation_status": "reconciled",
+        "settlement_status": "settled"
+      }
+    ],
+    "simulated_bank": true,
+    "status": "ok"
+  },
+  "general_reconciliation_endpoint_keys": [
+    "error"
+  ]
+}

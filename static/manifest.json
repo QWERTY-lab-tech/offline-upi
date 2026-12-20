@@ -8,6 +8,11 @@
   "theme_color": "#f5c542",
   "icons": [
     {
+      "src": "/static/icons/gold-paper-airplane-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
       "src": "/static/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png"

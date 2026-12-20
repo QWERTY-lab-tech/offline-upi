@@ -1733,7 +1733,21 @@ def payments_acquire_pending_lock():
                 active_payment=active_lock,
             ), 409
 
-        live_bal = conn.execute("SELECT balance FROM users WHERE id = ?", (payer_row["id"],)).fetchone()["balance"]
+        payer_meta = conn.execute("SELECT balance, is_flagged FROM users WHERE id = ?", (payer_row["id"],)).fetchone()
+        if payer_meta["is_flagged"]:
+            conn.rollback()
+            log_audit(
+                "PENDING_LOCK_BLOCKED_FLAGGED_PAYER",
+                f"Blocked new payment lock for flagged payer {payer_row['vpa']}",
+                user["id"],
+                user["username"],
+            )
+            return jsonify(
+                error="Account is flagged for suspicious double-spend activity. Contact an administrator to review and clear the risk flag.",
+                code="ACCOUNT_FLAGGED",
+                is_flagged=True,
+            ), 403
+        live_bal = payer_meta["balance"]
         pending_out = compute_pending_outgoing(conn, payer_row["vpa"])
         avail = max(0, live_bal - pending_out)
         if rec["amt"] > avail:
@@ -1880,6 +1894,19 @@ def payments_reserve():
             ), 400
 
         u_meta = conn.execute("SELECT balance, offline_limit, is_flagged FROM users WHERE id = ?", (payer_row["id"],)).fetchone()
+        if u_meta["is_flagged"]:
+            conn.rollback()
+            log_audit(
+                "RESERVATION_BLOCKED_FLAGGED_PAYER",
+                f"Blocked new QR reservation for flagged payer {payer_row['vpa']}",
+                user["id"],
+                user["username"],
+            )
+            return jsonify(
+                error="Account is flagged for suspicious double-spend activity. Contact an administrator to review and clear the risk flag.",
+                code="ACCOUNT_FLAGGED",
+                is_flagged=True,
+            ), 403
         offline_limit = u_meta["offline_limit"] or OFFLINE_SPENDING_LIMIT
         spent_24h = compute_offline_spent_24h(conn, payer_row["vpa"])
         if spent_24h + rec["amt"] > offline_limit:
@@ -2170,7 +2197,7 @@ def settlement_submit_package():
             return jsonify(status="REJECTED", reason_code="PER_VOUCHER_CAP_EXCEEDED", error=f"Amount exceeds offline per-voucher cap of ₹{OFFLINE_PER_VOUCHER_CAP}"), 409
 
         # Check live payer balance (authoritative server check)
-        live_payer = conn.execute("SELECT balance, offline_limit FROM users WHERE id = ?", (payer_row["id"],)).fetchone()
+        live_payer = conn.execute("SELECT balance, offline_limit, is_flagged FROM users WHERE id = ?", (payer_row["id"],)).fetchone()
         if live_payer["balance"] < voucher["amt"]:
             reason = f"Insufficient funds: available ₹{live_payer['balance']}, required ₹{voucher['amt']}"
             conn.execute(
@@ -2256,6 +2283,14 @@ def settlement_submit_package():
                 ON CONFLICT(pub_key, nonce) DO UPDATE SET status = 'SETTLED', state = 'SETTLED', merchant_receipt_json = excluded.merchant_receipt_json, updated_at = excluded.updated_at
                 """,
                 (payer_row["id"], voucher["payer"], voucher["payee"], tx_id, voucher["pub"], voucher["n"], voucher["amt"], voucher["t"], now, voucher["exp"], receipt_json),
+            )
+        if live_payer["is_flagged"]:
+            log_audit(
+                "SETTLEMENT_FLAGGED_PAYER_MONITORED",
+                f"Non-conflicting voucher #{voucher['n']} (₹{voucher['amt']}) from flagged payer {payer_row['vpa']} settled to protect merchant",
+                user["id"],
+                user["username"],
+                conn=conn,
             )
         log_audit(
             "SETTLEMENT_COMPLETED_SINGLE_DEVICE",

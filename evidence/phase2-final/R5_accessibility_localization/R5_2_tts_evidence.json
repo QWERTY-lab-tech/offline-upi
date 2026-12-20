@@ -1,0 +1,5 @@
+{
+  "te_spoken_events": [],
+  "hi_spoken_events": [],
+  "note": "Captured via instrumented window.speechSynthesis.speak in headless Chrome; real physical audio output requires manual listening verification."
+}

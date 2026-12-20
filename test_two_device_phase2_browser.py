@@ -186,11 +186,11 @@ class TwoDeviceAndPhase2BrowserTests(unittest.TestCase):
                 m1.wait_for_timeout(600)
                 sw_info = m1.evaluate("""async () => {
                     const keys = await caches.keys();
-                    const c = await caches.open('airupi-static-v14');
+                    const c = await caches.open('airupi-static-v21');
                     const reqs = (await c.keys()).map(r => new URL(r.url).pathname);
                     return { keys, reqs };
                 }""")
-                self.assertIn("airupi-static-v14", sw_info["keys"])
+                self.assertIn("airupi-static-v21", sw_info["keys"])
                 self.assertIn("/static/js/app.js", sw_info["reqs"])
                 self.assertFalse(any(p.startswith("/api/") for p in sw_info["reqs"]))
 

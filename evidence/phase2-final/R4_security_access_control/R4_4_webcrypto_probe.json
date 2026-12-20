@@ -1,0 +1,9 @@
+{
+  "isSecureContext": true,
+  "origin": "http://127.0.0.1:63430",
+  "subtleAvailable": true,
+  "ed25519Supported": true,
+  "privateExtractable": false,
+  "exportBlocked": true,
+  "exportError": "InvalidAccessError"
+}

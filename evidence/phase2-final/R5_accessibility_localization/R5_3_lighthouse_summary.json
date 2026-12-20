@@ -1,0 +1,13 @@
+{
+  "url": "http://127.0.0.1:53561/",
+  "accessibility_score": 100,
+  "failed_audits": [
+    {
+      "id": "label-content-name-mismatch",
+      "title": "Elements with visible text labels do not have matching accessible names.",
+      "score": 0,
+      "items": 2
+    }
+  ],
+  "target": ">=90"
+}

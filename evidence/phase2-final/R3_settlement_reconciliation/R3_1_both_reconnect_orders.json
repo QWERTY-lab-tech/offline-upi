@@ -1,0 +1,29 @@
+{
+  "merchant_reconnects_first": {
+    "http": 200,
+    "body": {
+      "balance": 300,
+      "idempotent": false,
+      "settled_at": 1797713635,
+      "settled_by": "merchant",
+      "status": "SETTLED",
+      "tx_id": "69cb1ad5bf45c8800956f89506a2ee97ebfbe92b5d3fd32aaa00bcc8534bc41a"
+    }
+  },
+  "payer_reconnects_first": {
+    "http": 200,
+    "body": {
+      "balance": 4450,
+      "idempotent": false,
+      "settled_at": 1797713635,
+      "settled_by": "payer",
+      "status": "SETTLED",
+      "tx_id": "e238b1b18d20897c747c866dc1a6cca57276d8f8127fa84d93eee7b56e5759d2"
+    }
+  },
+  "settlement_record_count": 2,
+  "balances_after": {
+    "r3ma": 550,
+    "r3pa": 4450
+  }
+}

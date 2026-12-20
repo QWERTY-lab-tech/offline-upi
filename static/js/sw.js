@@ -1,4 +1,4 @@
-const CACHE_NAME = 'airupi-static-v14';
+const CACHE_NAME = 'airupi-static-v21';
 const ASSETS = [
   '/',
   '/manifest.json',
@@ -9,6 +9,7 @@ const ASSETS = [
   '/static/js/qrcode.min.js',
   '/static/js/jsQR.min.js',
   '/static/js/nacl-fast.min.js',
+  '/static/icons/gold-paper-airplane-mark.svg',
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png'
 ];

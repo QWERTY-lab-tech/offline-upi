@@ -1,0 +1,57 @@
+[
+  {
+    "view": "home",
+    "overflow": 0,
+    "imgsNoAlt": 0,
+    "btnsNoName": [],
+    "inputsNoLabel": [],
+    "htmlLang": "en",
+    "viewportMeta": "width=device-width,initial-scale=1,viewport-fit=cover",
+    "clippedBtns": [],
+    "smallTargets": 0
+  },
+  {
+    "view": "send",
+    "overflow": 0,
+    "imgsNoAlt": 0,
+    "btnsNoName": [],
+    "inputsNoLabel": [],
+    "htmlLang": "en",
+    "viewportMeta": "width=device-width,initial-scale=1,viewport-fit=cover",
+    "clippedBtns": [],
+    "smallTargets": 0
+  },
+  {
+    "view": "receive",
+    "overflow": 0,
+    "imgsNoAlt": 1,
+    "btnsNoName": [],
+    "inputsNoLabel": [],
+    "htmlLang": "en",
+    "viewportMeta": "width=device-width,initial-scale=1,viewport-fit=cover",
+    "clippedBtns": [],
+    "smallTargets": 0
+  },
+  {
+    "view": "hist",
+    "overflow": 0,
+    "imgsNoAlt": 0,
+    "btnsNoName": [],
+    "inputsNoLabel": [],
+    "htmlLang": "en",
+    "viewportMeta": "width=device-width,initial-scale=1,viewport-fit=cover",
+    "clippedBtns": [],
+    "smallTargets": 0
+  },
+  {
+    "view": "profile",
+    "overflow": 0,
+    "imgsNoAlt": 0,
+    "btnsNoName": [],
+    "inputsNoLabel": [],
+    "htmlLang": "en",
+    "viewportMeta": "width=device-width,initial-scale=1,viewport-fit=cover",
+    "clippedBtns": [],
+    "smallTargets": 0
+  }
+]

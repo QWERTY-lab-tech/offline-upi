@@ -1,0 +1,55 @@
+{
+  "auto_opened_first_run": false,
+  "step_count": 5,
+  "max_allowed_steps": 5,
+  "closed_after_final_step": true,
+  "stays_dismissed_after_reload": true,
+  "replayed_from_profile": true,
+  "steps": [
+    {
+      "step": 1,
+      "visible": true,
+      "text_head": [
+        "STEP 1 OF 5",
+        "Skip",
+        "Welcome to Air-UPI"
+      ]
+    },
+    {
+      "step": 2,
+      "visible": true,
+      "text_head": [
+        "STEP 2 OF 5",
+        "Skip",
+        "Send Money (Payer)"
+      ]
+    },
+    {
+      "step": 3,
+      "visible": true,
+      "text_head": [
+        "STEP 3 OF 5",
+        "Skip",
+        "Receive Money (Merchant)"
+      ]
+    },
+    {
+      "step": 4,
+      "visible": true,
+      "text_head": [
+        "STEP 4 OF 5",
+        "Skip",
+        "One Device Online Settles"
+      ]
+    },
+    {
+      "step": 5,
+      "visible": true,
+      "text_head": [
+        "STEP 5 OF 5",
+        "Skip",
+        "Privacy & Safety"
+      ]
+    }
+  ]
+}

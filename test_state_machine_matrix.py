@@ -419,7 +419,7 @@ class StateMachineMatrixTests(unittest.TestCase):
                 if payer.locator("#sendKeyPasswordWrap").is_visible():
                     payer.fill("#sendKeyPassword", "password123")
                 payer.click("#btnMintVoucher")
-                payer.wait_for_function("() => (window.getLocalLedger('payer')[0]?.n || 0) >= 2", timeout=10000)
+                payer.wait_for_function("() => (window.getLocalLedger('payer')[0]?.n || 0) >= 2 && !!document.querySelector('#qrcode-display canvas')", timeout=10000)
                 voucher_2_raw = self.decode_qr(payer, "#qrcode-display")
 
                 # Receiver reloads while offline (sessionAesKey cleared -> must sign via 'Sign Receipt QR' button!)

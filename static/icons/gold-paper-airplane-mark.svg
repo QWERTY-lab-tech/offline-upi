@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" role="img" aria-labelledby="title desc">
+  <title id="title">Gold circular paper airplane mark</title>
+  <desc id="desc">Two opposing gold paper airplanes enclosed by sweeping circular arcs on a transparent background.</desc>
+  <defs>
+    <linearGradient id="goldTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFD52A"/>
+      <stop offset="0.55" stop-color="#FFC21A"/>
+      <stop offset="1" stop-color="#F89B00"/>
+    </linearGradient>
+    <linearGradient id="goldBottom" x1="0" y1="0" x2="1" y2="0.85">
+      <stop offset="0" stop-color="#FFD52A"/>
+      <stop offset="0.45" stop-color="#FFBE12"/>
+      <stop offset="1" stop-color="#F79A00"/>
+    </linearGradient>
+    <linearGradient id="arcGold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5E3D0B"/>
+      <stop offset="0.22" stop-color="#E29A11"/>
+      <stop offset="0.52" stop-color="#FFD02A"/>
+      <stop offset="0.78" stop-color="#D4860A"/>
+      <stop offset="1" stop-color="#4D3207"/>
+    </linearGradient>
+    <linearGradient id="arcGoldReverse" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#5E3D0B"/>
+      <stop offset="0.22" stop-color="#E29A11"/>
+      <stop offset="0.52" stop-color="#FFD02A"/>
+      <stop offset="0.78" stop-color="#D4860A"/>
+      <stop offset="1" stop-color="#4D3207"/>
+    </linearGradient>
+  </defs>
+
+  <!-- upper-left and lower-right circular sweeps -->
+  <path d="M 64,530 C 76,277 288,75 548,68 C 633,66 711,81 785,107 C 696,84 607,82 523,97 C 288,139 112,315 64,530 Z" fill="url(#arcGold)"/>
+  <path d="M 1136,449 C 1147,712 966,951 719,1049 C 633,1083 548,1094 452,1085 C 557,1106 663,1098 761,1066 C 1018,982 1164,734 1136,449 Z" fill="url(#arcGoldReverse)"/>
+
+  <!-- subtle diagonal inner sweeps -->
+  <path d="M 150,626 L 654,314 C 673,302 690,307 698,322 L 171,638 C 160,645 151,639 150,626 Z" fill="url(#arcGold)" opacity="0.78"/>
+  <path d="M 1060,536 L 531,856 C 514,866 500,860 497,844 L 1044,523 C 1056,516 1065,523 1060,536 Z" fill="url(#arcGoldReverse)" opacity="0.78"/>
+
+  <!-- upper-right paper airplane -->
+  <path d="M 620,161 C 611,154 615,143 628,143 L 1159,227 C 1175,230 1180,245 1167,254 L 767,369 L 620,161 Z" fill="url(#goldTop)"/>
+  <path d="M 1167,254 L 767,369 L 696,581 C 691,597 675,603 669,588 L 767,369 Z" fill="#F6A000"/>
+  <path d="M 767,369 L 1167,254 L 696,581 Z" fill="#FFB711" opacity="0.92"/>
+
+  <!-- lower-left paper airplane -->
+  <path d="M 41,781 C 31,787 31,802 44,808 L 572,989 C 587,994 598,982 590,969 L 465,751 L 41,781 Z" fill="url(#goldBottom)"/>
+  <path d="M 41,781 L 465,751 L 572,517 C 579,501 565,493 552,501 L 41,781 Z" fill="#FFBE18"/>
+  <path d="M 41,781 L 465,751 L 590,969 Z" fill="#F6A000" opacity="0.96"/>
+</svg>

@@ -1,0 +1,34 @@
+{
+  "device": "DeviceB_Merchant (realme RMX5030, Android 16, Chrome 159.0.8154.58)",
+  "probes": [
+    {
+      "lang": "te",
+      "msg": "చెల్లింపు పూర్తయింది",
+      "speakAlertReturned": true,
+      "matchingVoices": [
+        "te_IN:Telugu India"
+      ],
+      "localOfflineVoice": true
+    },
+    {
+      "lang": "hi",
+      "msg": "भुगतान पूर्ण हुआ",
+      "speakAlertReturned": true,
+      "matchingVoices": [
+        "hi_IN:Hindi India",
+        "hi_IN_#Latn:Hindi India"
+      ],
+      "localOfflineVoice": true
+    },
+    {
+      "lang": "en",
+      "msg": "Payment settled",
+      "speakAlertReturned": true,
+      "matchingVoices": [
+        "en_IN:English India"
+      ],
+      "localOfflineVoice": true
+    }
+  ],
+  "audio_capture_limitation": "ADB screenrecord does not capture speaker audio; confirm audible output by listening to Device B."
+}

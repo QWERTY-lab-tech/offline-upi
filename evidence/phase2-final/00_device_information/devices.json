@@ -1,0 +1,53 @@
+﻿{
+    "captured_at":  "2026-12-20T02:19:55+05:30",
+    "device_assignments":  {
+                               "Device A (Payer)":  "[REDACTED]",
+                               "Device B (Merchant)":  "[REDACTED]"
+                           },
+    "devices":  [
+                    {
+                        "serial":  "[REDACTED]",
+                        "adb_state":  "device",
+                        "product":  "kunzite_x_in",
+                        "model":  "26022PCACI",
+                        "device":  "kunzite",
+                        "transport_id":  "[REDACTED]",
+                        "manufacturer":  "Xiaomi",
+                        "brand":  "Redmi",
+                        "android_version":  "16",
+                        "sdk":  "36",
+                        "wm_size":  "Physical size: 1080x2392",
+                        "wm_density":  "Physical density: 450",
+                        "effective_css_width_px":  "384",
+                        "storage_data":  "[REDACTED]",
+                        "chrome_version":  "158.0.8127.107",
+                        "chrome_camera_permission_granted":  "true",
+                        "airplane_mode_on":  "0",
+                        "wifi_on":  "0",
+                        "battery_level":  "39%",
+                        "wakefulness":  "Awake"
+                    },
+                    {
+                        "serial":  "[REDACTED]",
+                        "adb_state":  "device",
+                        "product":  "RMX5030IN",
+                        "model":  "RMX5030",
+                        "device":  "RE60A4L1",
+                        "transport_id":  "[REDACTED]",
+                        "manufacturer":  "realme",
+                        "brand":  "realme",
+                        "android_version":  "16",
+                        "sdk":  "36",
+                        "wm_size":  "Physical size: 1080x2374",
+                        "wm_density":  "Physical density: 560\r\nOverride density: 480",
+                        "effective_css_width_px":  "360",
+                        "storage_data":  "[REDACTED]",
+                        "chrome_version":  "159.0.8154.58",
+                        "chrome_camera_permission_granted":  "true",
+                        "airplane_mode_on":  "1",
+                        "wifi_on":  "0",
+                        "battery_level":  "15%",
+                        "wakefulness":  "Awake"
+                    }
+                ]
+}

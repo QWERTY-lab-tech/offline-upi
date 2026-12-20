@@ -110,6 +110,469 @@
     return fallback !== undefined ? fallback : key;
   }
 
+  const ONBOARDING_STORAGE_KEY = 'airupi_onboarded_v1';
+  const TTS_STORAGE_KEY = 'airupi_tts_enabled';
+  const ONBOARDING_TOTAL_STEPS = 5;
+  let onboardingStep = 1;
+
+  function isTtsEnabled() {
+    try {
+      return localStorage.getItem(TTS_STORAGE_KEY) !== '0';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function setTtsEnabled(enabled) {
+    const clean = enabled ? '1' : '0';
+    try { localStorage.setItem(TTS_STORAGE_KEY, clean); } catch (_) {}
+    document.getElementById('ttsSegOn')?.classList.toggle('on', clean === '1');
+    document.getElementById('ttsSegOff')?.classList.toggle('on', clean === '0');
+  }
+
+  function getSpeechLocale() {
+    const lang = global.AirI18n && typeof global.AirI18n.getLang === 'function' ? global.AirI18n.getLang() : 'en';
+    return lang === 'te' ? 'te-IN' : lang === 'hi' ? 'hi-IN' : 'en-IN';
+  }
+
+  function speakAlert(text) {
+    if (!isTtsEnabled() || !text) return false;
+    try {
+      if (!global.speechSynthesis || typeof global.SpeechSynthesisUtterance !== 'function') return false;
+      const locale = getSpeechLocale();
+      const utt = new global.SpeechSynthesisUtterance(String(text));
+      utt.lang = locale;
+      utt.rate = 0.98;
+      if (typeof global.speechSynthesis.getVoices === 'function') {
+        const voices = global.speechSynthesis.getVoices() || [];
+        const prefix = locale.slice(0, 2).toLowerCase();
+        const match = voices.find((v) => String(v.lang || '').toLowerCase() === locale.toLowerCase())
+          || voices.find((v) => String(v.lang || '').toLowerCase().startsWith(prefix));
+        if (match) utt.voice = match;
+      }
+      if (typeof global.speechSynthesis.cancel === 'function') global.speechSynthesis.cancel();
+      global.speechSynthesis.speak(utt);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function renderOnboardingStep() {
+    const modal = document.getElementById('onboardingModal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    const stepText = i18nT('onb_step_of', 'Step {n} of {total}')
+      .replace('{n}', String(onboardingStep))
+      .replace('{total}', String(ONBOARDING_TOTAL_STEPS));
+    setText('onbStepCounter', stepText);
+    setText('onbTitle', i18nT(`onb_${onboardingStep}_title`, 'Air-UPI'));
+    setText('onbBody', i18nT(`onb_${onboardingStep}_body`, ''));
+    const dots = document.getElementById('onbDots');
+    if (dots) {
+      dots.replaceChildren(...Array.from({ length: ONBOARDING_TOTAL_STEPS }, (_, idx) =>
+        el('span', { className: idx + 1 === onboardingStep ? 'onb-dot on' : 'onb-dot' })
+      ));
+    }
+    const backBtn = document.getElementById('onbBackBtn');
+    const nextBtn = document.getElementById('onbNextBtn');
+    if (backBtn) backBtn.disabled = onboardingStep <= 1;
+    if (nextBtn) {
+      nextBtn.textContent = onboardingStep >= ONBOARDING_TOTAL_STEPS
+        ? i18nT('onb_done', 'Get Started')
+        : i18nT('onb_next', 'Next');
+    }
+  }
+
+  function openOnboarding(force = false) {
+    if (!force) {
+      try {
+        if (localStorage.getItem(ONBOARDING_STORAGE_KEY) === '1') return false;
+      } catch (_) {}
+    }
+    onboardingStep = 1;
+    const modal = document.getElementById('onboardingModal');
+    if (!modal) return false;
+    modal.classList.remove('hidden');
+    renderOnboardingStep();
+    return true;
+  }
+
+  function closeOnboarding(markComplete = true) {
+    if (markComplete) {
+      try { localStorage.setItem(ONBOARDING_STORAGE_KEY, '1'); } catch (_) {}
+    }
+    document.getElementById('onboardingModal')?.classList.add('hidden');
+  }
+
+  const navBubble = {
+    rafId: 0,
+    visible: false,
+    desktop: false,
+    curCx: 0,
+    curY: 0,
+    curW: 0,
+    curH: 42,
+    startCx: 0,
+    startY: 0,
+    startW: 0,
+    startH: 42,
+    targetCx: 0,
+    targetY: 0,
+    targetW: 0,
+    targetH: 42,
+    startTime: 0,
+    duration: 460,
+    view: null,
+    // Dual crossfading content layers inside the single persistent bubble (mobile)
+    inSlot: 0,
+    outSlot: 1,
+    inView: null,
+    outView: null,
+    inLabel: '',
+    outLabel: '',
+    inOp: 0,
+    outOp: 0,
+    inStartOp: 0,
+    outStartOp: 0,
+    travelDir: 1,
+    crossfading: false,
+  };
+  let navResizeObserver = null;
+
+  function prefersReducedMotion() {
+    try {
+      return Boolean(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function easeInOutCubic(t) {
+    // Fluid acceleration and feather-soft deceleration (zero abrupt stop or unstable wobble)
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function easeOutQuint(t) {
+    return 1 - Math.pow(1 - t, 4.2);
+  }
+
+  function ensureNavBubbleLayers(bubble) {
+    let layers = bubble.querySelectorAll('.nav-bubble-layer');
+    if (layers.length === 2) return [layers[0], layers[1]];
+    bubble.replaceChildren();
+    const out = [];
+    for (let idx = 0; idx < 2; idx += 1) {
+      const layer = document.createElement('span');
+      layer.className = 'nav-bubble-layer';
+      layer.dataset.slot = String(idx);
+      const iconWrap = document.createElement('i');
+      iconWrap.setAttribute('aria-hidden', 'true');
+      const labelWrap = document.createElement('span');
+      labelWrap.className = 'nav-bubble-label';
+      layer.appendChild(iconWrap);
+      layer.appendChild(labelWrap);
+      bubble.appendChild(layer);
+      out.push(layer);
+    }
+    return out;
+  }
+
+  function fillNavBubbleLayer(layer, btn) {
+    if (!layer || !btn) return '';
+    const iconWrap = layer.querySelector('i');
+    const labelWrap = layer.querySelector('.nav-bubble-label');
+    const srcSvg = btn.querySelector('i svg');
+    if (iconWrap) {
+      iconWrap.replaceChildren();
+      if (srcSvg) iconWrap.appendChild(srcSvg.cloneNode(true));
+    }
+    const labelText = (btn.querySelector('span')?.textContent || '').trim();
+    if (labelWrap) labelWrap.textContent = labelText;
+    return labelText;
+  }
+
+  function setNavBubbleLayerStyle(layer, opacity, offsetX, scale) {
+    if (!layer) return;
+    layer.style.opacity = opacity.toFixed(4);
+    layer.style.transform = `translate3d(calc(-50% + ${offsetX.toFixed(2)}px), 0, 0) scale(${scale.toFixed(4)})`;
+  }
+
+  function measureNavBubbleTarget(nav, activeBtn, measureLayer) {
+    const isDesktop = global.innerWidth >= 960;
+    if (isDesktop) {
+      return {
+        cx: activeBtn.offsetLeft + activeBtn.offsetWidth / 2,
+        y: activeBtn.offsetTop,
+        w: activeBtn.offsetWidth,
+        h: activeBtn.offsetHeight,
+        desktop: true,
+      };
+    }
+    const slotLeft = activeBtn.offsetLeft;
+    const slotTop = activeBtn.offsetTop;
+    const slotW = activeBtn.offsetWidth;
+    const slotH = activeBtn.offsetHeight;
+    let contentW = 0;
+    if (measureLayer && measureLayer.offsetWidth > 0) {
+      contentW = Math.ceil(measureLayer.offsetWidth);
+    } else {
+      const iconEl = activeBtn.querySelector('i');
+      const labelEl = activeBtn.querySelector('span');
+      const iconW = iconEl ? (iconEl.offsetWidth || 19) : 19;
+      const rawLabelW = labelEl ? (labelEl.scrollWidth || 0) : 0;
+      const labelW = Math.min(rawLabelW, global.innerWidth <= 360 ? 96 : 120);
+      const gapW = labelW > 0 ? (global.innerWidth <= 360 ? 5 : 6) : 0;
+      const padX = global.innerWidth <= 360 ? 11 : 14;
+      contentW = iconW + gapW + labelW + padX * 2;
+    }
+    // Add 4px for the pill's 2px left+right border (box-sizing: border-box)
+    const w = Math.min(Math.max(contentW + 4, 86), Math.max(slotW + 8, 96));
+    const navW = nav.clientWidth || global.innerWidth;
+    const rawCx = slotLeft + slotW / 2;
+    const cx = Math.max(6 + w / 2, Math.min(rawCx, navW - 6 - w / 2));
+    const h = 42;
+    const y = slotTop + (slotH - h) / 2 - 10;
+    return { cx, y, w, h, desktop: false };
+  }
+
+  function paintNavBubble(bubble, cx, y, w, h, scaleX = 1, scaleY = 1) {
+    const x = cx - w / 2;
+    bubble.style.width = `${w.toFixed(2)}px`;
+    bubble.style.height = `${h.toFixed(2)}px`;
+    bubble.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})`;
+    navBubble.curCx = cx;
+    navBubble.curY = y;
+    navBubble.curW = w;
+    navBubble.curH = h;
+  }
+
+  function stopNavBubbleLoop() {
+    if (navBubble.rafId) {
+      cancelAnimationFrame(navBubble.rafId);
+      navBubble.rafId = 0;
+    }
+  }
+
+  function stepNavBubble(now) {
+    const bubble = document.getElementById('navActiveBubble');
+    if (!bubble || !navBubble.visible) {
+      navBubble.rafId = 0;
+      return;
+    }
+    const layers = ensureNavBubbleLayers(bubble);
+    const inLayer = layers[navBubble.inSlot];
+    const outLayer = layers[navBubble.outSlot];
+    const elapsed = Math.max(0, now - navBubble.startTime);
+    const t = Math.min(1, elapsed / navBubble.duration);
+    const posE = navBubble.desktop ? easeOutQuint(t) : easeInOutCubic(t);
+    // Pill width expands quickly so the incoming label fits cleanly with breathing room
+    const wE = navBubble.desktop ? easeOutQuint(t) : easeOutCubic(t);
+
+    const cx = navBubble.startCx + (navBubble.targetCx - navBubble.startCx) * posE;
+    const baseY = navBubble.startY + (navBubble.targetY - navBubble.startY) * posE;
+    const w = navBubble.startW + (navBubble.targetW - navBubble.startW) * wE;
+    const h = navBubble.startH + (navBubble.targetH - navBubble.startH) * wE;
+
+    // Gentle continuous physical arc bump during travel (zero kinks, zero unstable overshoot)
+    let lift = 0;
+    let sx = 1;
+    let sy = 1;
+    if (!navBubble.desktop) {
+      const dist = Math.abs(navBubble.targetCx - navBubble.startCx);
+      const bumpStrength = Math.min(1, dist / 110);
+      const arc = Math.sin(Math.PI * t);
+      lift = -6.0 * bumpStrength * arc;
+      sx = 1 + 0.042 * bumpStrength * arc;
+      sy = 1 + 0.032 * bumpStrength * arc;
+    }
+
+    paintNavBubble(bubble, cx, baseY + lift, w, h, sx, sy);
+
+    if (!navBubble.desktop && navBubble.crossfading) {
+      const outP = Math.min(1, t / 0.36);
+      const outOp = navBubble.outStartOp * Math.max(0, 1 - outP * outP);
+      const outX = -navBubble.travelDir * 9 * outP;
+      const outScale = 1 - 0.08 * outP;
+      setNavBubbleLayerStyle(outLayer, outOp, outX, outScale);
+      navBubble.outOp = outOp;
+
+      const inStart = navBubble.inStartOp > 0.05 ? 0.0 : 0.22;
+      const inSpan = navBubble.inStartOp > 0.05 ? 0.65 : 0.60;
+      const inRaw = Math.max(0, Math.min(1, (t - inStart) / inSpan));
+      const inP = 1 - Math.pow(1 - inRaw, 2.8);
+      const inEase = inRaw < 0.5 ? 2 * inRaw * inRaw : 1 - Math.pow(-2 * inRaw + 2, 2) / 2;
+      const inOp = navBubble.inStartOp + (1 - navBubble.inStartOp) * inEase;
+      const inX = navBubble.travelDir * 9 * (1 - inP);
+      const inScale = 0.90 + 0.10 * inP;
+      setNavBubbleLayerStyle(inLayer, inOp, inX, inScale);
+      navBubble.inOp = inOp;
+    }
+
+    if (t < 1) {
+      navBubble.rafId = requestAnimationFrame(stepNavBubble);
+    } else {
+      navBubble.rafId = 0;
+      navBubble.crossfading = false;
+      navBubble.inOp = 1;
+      navBubble.outOp = 0;
+      navBubble.inStartOp = 0;
+      navBubble.outStartOp = 0;
+      setNavBubbleLayerStyle(outLayer, 0, 0, 0.92);
+      setNavBubbleLayerStyle(inLayer, 1, 0, 1);
+      paintNavBubble(bubble, navBubble.targetCx, navBubble.targetY, navBubble.targetW, navBubble.targetH, 1, 1);
+    }
+  }
+
+  function syncNavBubble(animate = true) {
+    const nav = document.getElementById('bottomNav');
+    const bubble = document.getElementById('navActiveBubble');
+    if (!nav || !bubble) return;
+    nav.classList.add('has-bubble-js');
+
+    const activeBtn = nav.querySelector('button.on:not(.hidden)');
+    if (!activeBtn) {
+      stopNavBubbleLoop();
+      navBubble.visible = false;
+      navBubble.crossfading = false;
+      navBubble.view = null;
+      navBubble.inView = null;
+      navBubble.outView = null;
+      bubble.classList.remove('is-visible');
+      return;
+    }
+
+    const layers = ensureNavBubbleLayers(bubble);
+    const activeView = activeBtn.dataset.v || null;
+    const activeLabel = (activeBtn.querySelector('span')?.textContent || '').trim();
+    const isDesktop = global.innerWidth >= 960;
+    const sameLayout = navBubble.visible && navBubble.desktop === isDesktop;
+    const willAnimate = Boolean(animate && sameLayout && !prefersReducedMotion());
+
+    if (!willAnimate) {
+      stopNavBubbleLoop();
+      const inLayer = layers[navBubble.inSlot];
+      const outLayer = layers[navBubble.outSlot];
+      const filledLabel = fillNavBubbleLayer(inLayer, activeBtn);
+      const target = measureNavBubbleTarget(nav, activeBtn, inLayer);
+      navBubble.visible = true;
+      navBubble.crossfading = false;
+      navBubble.desktop = target.desktop;
+      navBubble.view = activeView;
+      navBubble.inView = activeView;
+      navBubble.outView = null;
+      navBubble.inLabel = filledLabel;
+      navBubble.inOp = 1;
+      navBubble.outOp = 0;
+      navBubble.inStartOp = 0;
+      navBubble.outStartOp = 0;
+      navBubble.targetCx = target.cx;
+      navBubble.targetY = target.y;
+      navBubble.targetW = target.w;
+      navBubble.targetH = target.h;
+      setNavBubbleLayerStyle(outLayer, 0, 0, 0.92);
+      setNavBubbleLayerStyle(inLayer, 1, 0, 1);
+      bubble.classList.add('is-visible');
+      paintNavBubble(bubble, target.cx, target.y, target.w, target.h, 1, 1);
+      return;
+    }
+
+    // Prepare dual crossfade layers smartly (zero pop even on rapid mid-flight reversals!)
+    const prevInView = navBubble.inView;
+    const prevOutView = navBubble.outView;
+    const sameView = activeView === prevInView && activeLabel === navBubble.inLabel;
+    let measureLayer = layers[navBubble.inSlot];
+
+    if (!sameView) {
+      if (activeView === prevOutView && navBubble.outOp > 0.05) {
+        // Reversing back to the layer that is still visible inside the bubble
+        const tmpSlot = navBubble.inSlot;
+        navBubble.inSlot = navBubble.outSlot;
+        navBubble.outSlot = tmpSlot;
+        const tmpOp = navBubble.inOp;
+        navBubble.inStartOp = navBubble.outOp;
+        navBubble.outStartOp = tmpOp;
+        navBubble.outView = prevInView;
+        navBubble.outLabel = navBubble.inLabel;
+        navBubble.inView = activeView;
+        navBubble.inLabel = fillNavBubbleLayer(layers[navBubble.inSlot], activeBtn);
+      } else {
+        // Keep whichever layer currently reads strongest as the outgoing layer
+        if (navBubble.inOp >= navBubble.outOp) {
+          const prevSlot = navBubble.inSlot;
+          navBubble.inSlot = navBubble.outSlot;
+          navBubble.outSlot = prevSlot;
+          navBubble.outStartOp = navBubble.inOp;
+          navBubble.outView = prevInView;
+          navBubble.outLabel = navBubble.inLabel;
+        } else {
+          navBubble.outStartOp = navBubble.outOp;
+        }
+        navBubble.inStartOp = 0;
+        navBubble.inOp = 0;
+        navBubble.inView = activeView;
+        navBubble.inLabel = fillNavBubbleLayer(layers[navBubble.inSlot], activeBtn);
+        setNavBubbleLayerStyle(layers[navBubble.inSlot], 0, 0, 0.90);
+      }
+      measureLayer = layers[navBubble.inSlot];
+      navBubble.crossfading = !isDesktop;
+    }
+
+    const target = measureNavBubbleTarget(nav, activeBtn, measureLayer);
+    const distChanged = Math.abs(navBubble.curCx - target.cx) > 0.5
+      || Math.abs(navBubble.curY - target.y) > 0.5
+      || Math.abs(navBubble.curW - target.w) > 0.5
+      || Math.abs(navBubble.curH - target.h) > 0.5;
+
+    bubble.classList.add('is-visible');
+
+    // Skip redundant restarts when already targeting the exact same view & coordinates
+    if (sameView && navBubble.view === activeView && Math.abs(navBubble.targetCx - target.cx) <= 0.5 && Math.abs(navBubble.targetY - target.y) <= 0.5) {
+      return;
+    }
+
+    if (!distChanged && sameView) {
+      navBubble.view = activeView;
+      return;
+    }
+
+    // Seamless mid-flight retarget from exact live interpolated center/y/width (never resets to 0!)
+    navBubble.travelDir = target.cx >= navBubble.curCx ? 1 : -1;
+    navBubble.startCx = navBubble.curCx;
+    navBubble.startY = navBubble.curY;
+    navBubble.startW = navBubble.curW;
+    navBubble.startH = navBubble.curH;
+    navBubble.targetCx = target.cx;
+    navBubble.targetY = target.y;
+    navBubble.targetW = target.w;
+    navBubble.targetH = target.h;
+    navBubble.view = activeView;
+    navBubble.duration = target.desktop ? 340 : 460;
+    navBubble.startTime = performance.now();
+
+    if (!navBubble.rafId) {
+      navBubble.rafId = requestAnimationFrame(stepNavBubble);
+    }
+  }
+
+  function initNavBubbleObservers() {
+    const nav = document.getElementById('bottomNav');
+    if (nav && typeof global.ResizeObserver === 'function' && !navResizeObserver) {
+      navResizeObserver = new global.ResizeObserver(() => {
+        if (!navBubble.rafId) syncNavBubble(false);
+      });
+      navResizeObserver.observe(nav);
+    }
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (!navBubble.rafId) syncNavBubble(false);
+      }).catch(() => {});
+    }
+  }
+
   function applyLang(lang) {
     if (global.AirI18n && typeof global.AirI18n.applyDom === 'function') {
       global.AirI18n.applyDom(lang);
@@ -117,6 +580,8 @@
     updateNetworkBadge(navigator.onLine);
     renderBalance();
     updateProfileUI();
+    renderOnboardingStep();
+    syncNavBubble(false);
     if (currentUser && isMerchantUser()) renderMerchantDashboard();
     if (currentActiveView === 'hist') renderFullLedger();
     if (currentActiveView === 'receive') updateReceiveQrDisplay();
@@ -144,15 +609,39 @@
     if (meta) meta.setAttribute('content', resolved === 'd' ? '#080808' : '#f6f6f4');
     const pill = document.getElementById('themePill');
     if (pill) {
-      const label = clean === 'l' ? '☀' : clean === 'd' ? '🌙' : '◐';
-      pill.textContent = label;
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('width', '15');
+      svg.setAttribute('height', '15');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '1.9');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.setAttribute('aria-hidden', 'true');
+      const add = (tag, attrs) => {
+        const node = document.createElementNS(ns, tag);
+        Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+        svg.appendChild(node);
+      };
+      if (clean === 'l') {
+        add('circle', { cx: '12', cy: '12', r: '4' });
+        add('path', { d: 'M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41' });
+      } else if (clean === 'd') {
+        add('path', { d: 'M21 12.8A8.5 8.5 0 1 1 11.2 3a6.5 6.5 0 0 0 9.8 9.8Z' });
+      } else {
+        add('rect', { x: '3', y: '4', width: '18', height: '12', rx: '2' });
+        add('path', { d: 'M8 20h8M12 16v4' });
+      }
+      pill.replaceChildren(svg);
       pill.setAttribute('title', `Theme: ${clean === 'l' ? 'Light' : clean === 'd' ? 'Dark' : 'System'} (click to switch)`);
     }
     document.getElementById('themeSegLight')?.classList.toggle('on', clean === 'l');
     document.getElementById('themeSegDark')?.classList.toggle('on', clean === 'd');
     document.getElementById('themeSegSystem')?.classList.toggle('on', clean === 's');
   }
-  function updateRoleNavigation() {
+  function updateRoleNavigation(skipBubbleSync = false) {
     const roleGroup = !currentUser ? 'guest'
       : currentUser.role === 'admin' ? 'admin'
       : currentUser.role === 'bank_operator' ? 'bank_operator'
@@ -162,6 +651,7 @@
       const allowed = String(btn.dataset.roles || '').split(',').map((s) => s.trim());
       btn.classList.toggle('hidden', !allowed.includes(roleGroup));
     });
+    if (!skipBubbleSync) syncNavBubble(false);
   }
   let latestMintedVoucher = null;
   let activePendingLock = null;
@@ -701,15 +1191,15 @@
       case 'missing_bound_key':
         return { title: i18nT('sec_title_missing', 'Receive-only device'), detail: i18nT('sec_detail_missing', 'Your payment security is linked to another device. You can still receive money here.'), label: i18nT('sec_label_missing', 'Receive-only'), color: 'var(--danger)' };
       case 'key_mismatch':
-        return { title: i18nT('sec_title_missing', 'Receive-only device'), detail: 'This device does not match your account security key. Use your original device to send money.', label: 'Mismatch', color: 'var(--danger)' };
+        return { title: i18nT('sec_title_missing', 'Receive-only device'), detail: i18nT('sec_detail_mismatch', 'This device does not match your account security key. Use your original device to send money.'), label: 'Mismatch', color: 'var(--danger)' };
       case 'legacy_plaintext':
-        return { title: i18nT('sec_title_locked', 'Account security'), detail: 'Sign out and sign in once while online to upgrade your device security.', label: 'Upgrade needed', color: 'var(--warn)' };
+        return { title: i18nT('sec_title_locked', 'Account security'), detail: i18nT('sec_detail_upgrade', 'Sign out and sign in once while online to upgrade your device security.'), label: 'Upgrade needed', color: 'var(--warn)' };
       case 'locked_passphrase_mismatch':
-        return { title: i18nT('sec_title_locked', 'Account security'), detail: 'The password entered did not unlock your payment security. Please try again.', label: 'Protected', color: 'var(--danger)' };
+        return { title: i18nT('sec_title_locked', 'Account security'), detail: i18nT('sec_detail_pwd_mismatch', 'The password entered did not unlock your payment security. Please try again.'), label: i18nT('sec_label_locked', 'Protected'), color: 'var(--danger)' };
       case 'storage_error':
-        return { title: i18nT('sec_title_locked', 'Account security'), detail: signingKeyError || 'Browser storage is unavailable. Turn off private-mode restrictions and try again.', label: 'Unavailable', color: 'var(--danger)' };
+        return { title: i18nT('sec_title_locked', 'Account security'), detail: signingKeyError || i18nT('sec_detail_storage', 'Browser storage is unavailable. Turn off private-mode restrictions and try again.'), label: 'Unavailable', color: 'var(--danger)' };
       case 'enrollment_failed':
-        return { title: i18nT('sec_title_locked', 'Account security'), detail: signingKeyError || 'Enter your account password below to finish enabling payment security on this device.', label: 'Setup needed', color: 'var(--warn)' };
+        return { title: i18nT('sec_title_locked', 'Account security'), detail: signingKeyError || i18nT('sec_detail_enroll', 'Enter your account password below to finish enabling payment security on this device.'), label: 'Setup needed', color: 'var(--warn)' };
       default:
         return { title: i18nT('sign_in', 'Sign In'), detail: i18nT('signed_out_prompt', 'Sign in to access your wallet.'), label: '—', color: 'var(--mu)' };
     }
@@ -723,7 +1213,7 @@
       updateProfileView();
       return signingKeyState;
     }
-    if (currentUser.role === 'admin') {
+    if (isNonWalletRole()) {
       signingKeyState = 'ready';
       signingKeyError = '';
       renderSendLockState();
@@ -1415,11 +1905,12 @@
     }
     const video = document.getElementById('webcamVideo');
     if (video) video.srcObject = null;
+    document.querySelector('.scan-box')?.classList.remove('is-active');
     const btn = document.getElementById('btnToggleCam');
     const camStatus = document.getElementById('camStatus');
-    if (btn) btn.textContent = 'START CAMERA SCANNER';
+    if (btn) btn.textContent = i18nT('start_camera', 'Start Camera Scanner');
     if (camStatus) {
-      camStatus.textContent = 'STANDBY';
+      camStatus.textContent = i18nT('cam_standby', 'STANDBY');
       camStatus.style.color = 'var(--mu)';
     }
   }
@@ -1533,10 +2024,11 @@
     const mainEl = document.getElementById('mainContent');
     if (mainEl) mainEl.classList.toggle('wide-mode', view === 'admin' || view === 'bank');
 
-    updateRoleNavigation();
+    updateRoleNavigation(true);
     document.querySelectorAll('#bottomNav button').forEach((b) => {
       b.classList.toggle('on', b.dataset.v === view);
     });
+    syncNavBubble(true);
 
     if (view === 'hist') renderFullLedger();
     if (view === 'admin') void refreshAdminData();
@@ -1894,13 +2386,19 @@
         seedBytes = b64ToUint8(rawDemoSeedB64);
       } catch (_) {}
     }
-    const keyState = await syncAndSealUserKeyOnAuth(safeUser, password, seedBytes, opts);
-    if (keyState.status === 'ready' || keyState.status === 'sealed' || keyState.status === 'migrated' || keyState.status === 'enrolled') {
+    let keyState = { status: 'ready' };
+    if (isNonWalletRole(safeUser)) {
       signingKeyState = 'ready';
       signingKeyError = '';
     } else {
-      signingKeyState = keyState.status || 'missing_bound_key';
-      signingKeyError = keyState.error || '';
+      keyState = await syncAndSealUserKeyOnAuth(safeUser, password, seedBytes, opts);
+      if (keyState.status === 'ready' || keyState.status === 'sealed' || keyState.status === 'migrated' || keyState.status === 'enrolled') {
+        signingKeyState = 'ready';
+        signingKeyError = '';
+      } else {
+        signingKeyState = keyState.status || 'missing_bound_key';
+        signingKeyError = keyState.error || '';
+      }
     }
     await hydrateAccountScopedStorage(safeUser);
     if (serverPendingLock) {
@@ -1909,9 +2407,9 @@
     updateProfileUI();
     renderSendLockState();
     toggleAccountModal(false);
-    if (keyState.status === 'enrolled') {
+    if (!isNonWalletRole(safeUser) && keyState.status === 'enrolled') {
       showBanner('✓ First-time device signing key enrolled and verified!', 'ok', 4000);
-    } else if (BLOCKING_SIGNING_KEY_STATES.has(signingKeyState)) {
+    } else if (!isNonWalletRole(safeUser) && BLOCKING_SIGNING_KEY_STATES.has(signingKeyState)) {
       const info = describeKeyState(signingKeyState, currentUser);
       showBanner(`⚠ ${info.title}: ${info.detail}`, 'warn', 6500);
     }
@@ -3253,6 +3751,7 @@
       if (typeof video.play === 'function') {
         try { await video.play(); } catch (_) {}
       }
+      document.querySelector('.scan-box')?.classList.add('is-active');
       if (btn) btn.textContent = i18nT('stop_camera', 'Stop Camera Scanner');
       if (camStatus) {
         camStatus.textContent = i18nT('cam_scanning', 'SCANNING…');
@@ -3607,6 +4106,7 @@
     syncRetryAfter.pkg = 0;
     stopScanner();
     showBanner(`✓ Offline — Pending: Merchant receipt verified for Nonce #${r.n}. ${navigator.onLine ? 'Settling with bank...' : 'Will settle when online.'}`, 'ok', 3200);
+    speakAlert(i18nT('tts_receipt_verified', 'Merchant receipt verified. Waiting for bank settlement.'));
     renderHomeActivity();
     renderSendLockState();
     void submitSettlementPackagesForRole('payer');
@@ -3813,6 +4313,7 @@
       isScanningLocked = true;
       if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
       showBanner(`⚠ DOUBLE-SPEND BLOCKED! (Nonce #${v.n} already verified)`, 'danger', 2500);
+      speakAlert(i18nT('tts_double_spend', 'Warning. Double-spend attempt blocked.'));
       return;
     }
 
@@ -3870,6 +4371,7 @@
 
     banner?.classList.add('hidden');
     playSuccessChime();
+    speakAlert(`${i18nT('tts_accepted_offline', 'Payment verified offline for')} ₹${v.amt}`);
     if (navigator.vibrate) navigator.vibrate(200);
 
     const recWrap = document.getElementById('merchantReceiptQrWrap');
@@ -4279,6 +4781,7 @@
           await persistLedgerDurable(role, fresh);
           if (typeof data.balance === 'number') latestBal = data.balance;
           changed = true;
+          speakAlert(i18nT('tts_settled', 'Payment settled by bank.'));
           if (role === 'payer') await persistPendingLockDurable(myVpa, null);
         } else if (res.status === 409 && ['DOUBLE_SPEND', 'EXPIRED', 'CANCELLED', 'REJECTED'].includes(rawSt)) {
           const mapped = rawSt === 'DOUBLE_SPEND' ? 'double_spend'
@@ -4290,6 +4793,10 @@
             : item);
           await persistLedgerDurable(role, fresh);
           changed = true;
+          if (rawSt === 'DOUBLE_SPEND') speakAlert(i18nT('tts_double_spend', 'Warning. Double-spend attempt blocked.'));
+          else if (rawSt === 'EXPIRED') speakAlert(i18nT('tts_expired', 'Voucher expired.'));
+          else if (data.reason_code === 'INSUFFICIENT') speakAlert(i18nT('tts_insufficient', 'Insufficient balance.'));
+          else speakAlert(i18nT('tts_rejected', 'Payment rejected.'));
           if (role === 'payer') await persistPendingLockDurable(myVpa, null);
         } else if (res.status === 400 && rawSt === 'REJECTED') {
           const fresh = getLocalLedger(role).map((item) => txIdentity(item) === targetId
@@ -4954,6 +5461,26 @@
     document.querySelectorAll('[data-lang-choice]').forEach((btn) => {
       btn.addEventListener('click', () => applyLang(btn.dataset.langChoice));
     });
+    document.querySelectorAll('[data-tts-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => setTtsEnabled(btn.dataset.ttsChoice === '1'));
+    });
+    document.getElementById('landingGuideBtn')?.addEventListener('click', () => openOnboarding(true));
+    document.getElementById('btnReplayOnboarding')?.addEventListener('click', () => openOnboarding(true));
+    document.getElementById('onbSkipBtn')?.addEventListener('click', () => closeOnboarding(true));
+    document.getElementById('onbBackBtn')?.addEventListener('click', () => {
+      if (onboardingStep > 1) {
+        onboardingStep -= 1;
+        renderOnboardingStep();
+      }
+    });
+    document.getElementById('onbNextBtn')?.addEventListener('click', () => {
+      if (onboardingStep < ONBOARDING_TOTAL_STEPS) {
+        onboardingStep += 1;
+        renderOnboardingStep();
+      } else {
+        closeOnboarding(true);
+      }
+    });
     document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const target = document.getElementById(btn.dataset.togglePwd);
@@ -5112,6 +5639,7 @@
   async function init() {
     const savedPref = localStorage.getItem('airupi_theme_pref') || localStorage.getItem('airupi_theme') || 'd';
     applyThemePref(savedPref);
+    setTtsEnabled(isTtsEnabled());
     if (global.AirI18n && typeof global.AirI18n.applyDom === 'function') {
       global.AirI18n.applyDom();
     }
@@ -5146,6 +5674,9 @@
       if (currentUser && !isNonWalletRole()) void recoverPendingTransactions();
     });
     global.addEventListener('offline', () => updateNetworkBadge(false));
+    global.addEventListener('resize', () => syncNavBubble(false));
+    initNavBubbleObservers();
+    requestAnimationFrame(() => syncNavBubble(false));
 
     setInterval(() => {
       if (navigator.onLine && currentUser && !isNonWalletRole()) {
@@ -5179,6 +5710,10 @@
     refreshBankData,
     applyThemePref,
     applyLang,
+    setTtsEnabled,
+    speakAlert,
+    openOnboarding,
+    closeOnboarding,
     setReceiveQrMode,
     generateDynamicMerchantQr,
     refreshUserBalances,

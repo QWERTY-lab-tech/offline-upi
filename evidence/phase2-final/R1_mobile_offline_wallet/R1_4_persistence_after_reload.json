@@ -1,0 +1,32 @@
+{
+  "device_a_after_reload": {
+    "onLine": false,
+    "histText": "History\nAll\nSent\nReceived\nPending\nSettled\nIssues\nTo merchant@airupi\nNonce #1 · 02:42:12\n−₹150\nOffline — Pending ⏳\nDetails",
+    "payerLedger": [
+      {
+        "tx_id": "3eb250d7835b",
+        "amt": 150,
+        "n": 1,
+        "status": "pending_settlement",
+        "state": "PENDING_SETTLEMENT",
+        "hasReceipt": true,
+        "receiptBy": "merchant@airupi"
+      }
+    ],
+    "lockExists": true
+  },
+  "device_b_after_reload": {
+    "onLine": false,
+    "histText": "History\nAll\nSent\nReceived\nPending\nSettled\nIssues\nFrom sender@airupi\nNonce #1 · 02:42:12\n+₹150\nOffline — Pending ⏳\nDetailsShow Receipt QR",
+    "merchantLedger": [
+      {
+        "tx_id": "3eb250d7835b",
+        "amt": 150,
+        "n": 1,
+        "status": "receipt_issued",
+        "state": "RECEIPT_ISSUED",
+        "hasReceipt": true
+      }
+    ]
+  }
+}

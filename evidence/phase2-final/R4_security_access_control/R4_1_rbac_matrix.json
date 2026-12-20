@@ -1,0 +1,93 @@
+{
+  "role_mapping": {
+    "PDF Payer": "user",
+    "PDF Merchant": "merchant",
+    "PDF Bank admin": "admin (+ bank_operator scoped queue/recon role)"
+  },
+  "checks": [
+    {
+      "case": "payer -> /api/admin/overview",
+      "http": 403,
+      "expected": 403,
+      "pass": true
+    },
+    {
+      "case": "payer -> /api/bank/reconciliation",
+      "http": 403,
+      "expected": 403,
+      "pass": true
+    },
+    {
+      "case": "payer -> /api/admin/users",
+      "http": 403,
+      "expected": 403,
+      "pass": true
+    },
+    {
+      "case": "payer -> /api/auth/me",
+      "http": 200,
+      "expected": 200,
+      "pass": true
+    },
+    {
+      "case": "merchant -> /api/admin/overview",
+      "http": 403,
+      "expected": 403,
+      "pass": true
+    },
+    {
+      "case": "merchant -> /api/bank/reconciliation",
+      "http": 403,
+      "expected": 403,
+      "pass": true
+    },
+    {
+      "case": "merchant -> /api/user/transactions",
+      "http": 200,
+      "expected": 200,
+      "pass": true
+    },
+    {
+      "case": "admin -> /api/admin/overview",
+      "http": 200,
+      "expected": 200,
+      "pass": true
+    },
+    {
+      "case": "admin -> /api/admin/audit",
+      "http": 200,
+      "expected": 200,
+      "pass": true
+    },
+    {
+      "case": "admin -> /api/bank/reconciliation (strict role split)",
+      "http": 403,
+      "expected": 403,
+      "pass": true
+    },
+    {
+      "case": "bank_operator -> /api/bank/reconciliation",
+      "http": 200,
+      "expected": 200,
+      "pass": true
+    },
+    {
+      "case": "bank_operator -> /api/bank/audit",
+      "http": 200,
+      "expected": 200,
+      "pass": true
+    },
+    {
+      "case": "bank_operator -> /api/admin/overview",
+      "http": 403,
+      "expected": 403,
+      "pass": true
+    },
+    {
+      "case": "unauth -> /api/admin/overview",
+      "http": 401,
+      "expected": 401,
+      "pass": true
+    }
+  ]
+}

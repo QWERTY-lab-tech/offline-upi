@@ -1,0 +1,188 @@
+{
+  "en": {
+    "home": {
+      "char_len": 145,
+      "english_leaks_top": []
+    },
+    "send": {
+      "char_len": 256,
+      "english_leaks_top": []
+    },
+    "receive": {
+      "char_len": 237,
+      "english_leaks_top": []
+    },
+    "hist": {
+      "char_len": 75,
+      "english_leaks_top": []
+    },
+    "profile": {
+      "char_len": 632,
+      "english_leaks_top": []
+    }
+  },
+  "te": {
+    "home": {
+      "char_len": 155,
+      "english_leaks_top": [
+        [
+          "Aarav",
+          1
+        ]
+      ]
+    },
+    "send": {
+      "char_len": 258,
+      "english_leaks_top": [
+        [
+          "Offline",
+          1
+        ],
+        [
+          "Review",
+          1
+        ],
+        [
+          "limit",
+          1
+        ],
+        [
+          "recipient",
+          1
+        ],
+        [
+          "used",
+          1
+        ],
+        [
+          "voucher",
+          1
+        ]
+      ]
+    },
+    "receive": {
+      "char_len": 233,
+      "english_leaks_top": []
+    },
+    "hist": {
+      "char_len": 79,
+      "english_leaks_top": [
+        [
+          "filter",
+          1
+        ],
+        [
+          "matching",
+          1
+        ],
+        [
+          "records",
+          1
+        ]
+      ]
+    },
+    "profile": {
+      "char_len": 639,
+      "english_leaks_top": [
+        [
+          "Aarav",
+          1
+        ],
+        [
+          "Sharma",
+          1
+        ],
+        [
+          "bcPkG",
+          1
+        ],
+        [
+          "mikIXZOl",
+          1
+        ]
+      ]
+    }
+  },
+  "hi": {
+    "home": {
+      "char_len": 147,
+      "english_leaks_top": [
+        [
+          "Aarav",
+          1
+        ]
+      ]
+    },
+    "send": {
+      "char_len": 253,
+      "english_leaks_top": [
+        [
+          "Offline",
+          1
+        ],
+        [
+          "Review",
+          1
+        ],
+        [
+          "limit",
+          1
+        ],
+        [
+          "recipient",
+          1
+        ],
+        [
+          "used",
+          1
+        ],
+        [
+          "voucher",
+          1
+        ]
+      ]
+    },
+    "receive": {
+      "char_len": 223,
+      "english_leaks_top": []
+    },
+    "hist": {
+      "char_len": 74,
+      "english_leaks_top": [
+        [
+          "filter",
+          1
+        ],
+        [
+          "matching",
+          1
+        ],
+        [
+          "records",
+          1
+        ]
+      ]
+    },
+    "profile": {
+      "char_len": 608,
+      "english_leaks_top": [
+        [
+          "Aarav",
+          1
+        ],
+        [
+          "Sharma",
+          1
+        ],
+        [
+          "bcPkG",
+          1
+        ],
+        [
+          "mikIXZOl",
+          1
+        ]
+      ]
+    }
+  }
+}

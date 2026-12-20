@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/static/icons/gold-paper-airplane-mark.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
   <title>Air-UPI · Offline Optical Payments</title>
@@ -29,12 +30,12 @@
   <header class="app-header">
     <div class="app-header-inner">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true">A</span>
+        <span class="brand-logo-wrap"><img class="brand-logo" src="/static/icons/gold-paper-airplane-mark.svg" alt="Air-UPI" width="28" height="28"></span>
         <span>Air<span class="accent">UPI</span></span>
       </div>
       <button class="pill" id="netPill" type="button" aria-label="Network status">● <span class="net-text">Online</span></button>
       <button class="user-pill-btn" id="userPill" type="button" aria-label="Account"><span id="topUserName" data-i18n="sign_in">Sign In</span></button>
-      <button class="pill" id="themePill" type="button" aria-label="Cycle theme" title="Cycle theme">🌙</button>
+      <button class="pill icon-pill" id="themePill" type="button" aria-label="Cycle theme" title="Cycle theme"></button>
     </div>
   </header>
 
@@ -45,12 +46,13 @@
   <div class="app-shell">
     <!-- Bottom Navigation: EXACTLY 3 items for customers (Home, History, Profile) -->
     <nav id="bottomNav" aria-label="Primary navigation">
-      <button class="on" type="button" data-v="home" data-roles="guest,customer"><i>⌂</i><span data-i18n="nav_home">Home</span></button>
-      <button type="button" data-v="merchant" id="navMerchantBtn" class="hidden" data-roles="merchant"><i>▣</i><span data-i18n="nav_dashboard">Dashboard</span></button>
-      <button type="button" data-v="hist" id="navHistBtn" data-roles="guest,customer,merchant"><i>≡</i><span data-i18n="nav_history">History</span></button>
-      <button type="button" data-v="admin" id="navAdminBtn" class="hidden" data-roles="admin"><i>⚙</i><span data-i18n="nav_admin">Admin</span></button>
-      <button type="button" data-v="bank" id="navBankBtn" class="hidden" data-roles="bank_operator"><i>▤</i><span data-i18n="nav_bank">Bank</span></button>
-      <button type="button" data-v="profile" id="navProfileBtn" data-roles="guest,customer,merchant,admin,bank_operator"><i>○</i><span data-i18n="nav_profile">Profile</span></button>
+      <span id="navActiveBubble" class="nav-active-bubble" aria-hidden="true"></span>
+      <button class="on" type="button" data-v="home" data-roles="guest,customer"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20a1 1 0 0 0 1 1H10v-6h4v6h3.5a1 1 0 0 0 1-1V9.5"/></svg></i><span data-i18n="nav_home">Home</span></button>
+      <button type="button" data-v="merchant" id="navMerchantBtn" class="hidden" data-roles="merchant"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></i><span data-i18n="nav_dashboard">Dashboard</span></button>
+      <button type="button" data-v="hist" id="navHistBtn" data-roles="guest,customer,merchant"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></i><span data-i18n="nav_history">History</span></button>
+      <button type="button" data-v="admin" id="navAdminBtn" class="hidden" data-roles="admin"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></i><span data-i18n="nav_admin">Admin</span></button>
+      <button type="button" data-v="bank" id="navBankBtn" class="hidden" data-roles="bank_operator"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 4l9 6"/><path d="M5 10v8"/><path d="M9.5 10v8"/><path d="M14.5 10v8"/><path d="M19 10v8"/><path d="M3 20h18"/></svg></i><span data-i18n="nav_bank">Bank</span></button>
+      <button type="button" data-v="profile" id="navProfileBtn" data-roles="guest,customer,merchant,admin,bank_operator"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg></i><span data-i18n="nav_profile">Profile</span></button>
     </nav>
 
     <main id="mainContent">
@@ -59,11 +61,15 @@
       <!-- ================================================================= -->
       <section class="v" id="v-home">
         <div id="signedOutLandingCard" class="welcome-hero hidden">
-          <h3 data-i18n="welcome_title">Air-UPI</h3>
+          <div class="welcome-brand-row">
+            <span class="brand-logo-wrap welcome-logo-wrap"><img class="welcome-logo" src="/static/icons/gold-paper-airplane-mark.svg" alt="Air-UPI logo" width="44" height="44"></span>
+            <h3 data-i18n="welcome_title">Air-UPI</h3>
+          </div>
           <p data-i18n="welcome_sub">Simple offline QR payments. Sign in to send or receive money securely.</p>
           <div style="display: flex; gap: 10px; flex-wrap: wrap;">
             <button type="button" class="btn" id="landingSignInBtn" style="min-width: 132px;" data-i18n="sign_in">Sign In</button>
             <button type="button" class="btn-sub" id="landingRegisterBtn" style="min-width: 132px;" data-i18n="create_account">Create Account</button>
+            <button type="button" class="btn-ghost" id="landingGuideBtn" data-i18n="onb_guide_btn">Quick Guide</button>
           </div>
         </div>
 
@@ -89,7 +95,7 @@
             <input id="pinBalInput" type="password" inputmode="numeric" maxlength="6" autocomplete="off" data-i18n-placeholder="pin_placeholder" placeholder="Enter 4–6 digit UPI PIN" class="mono" style="flex: 1; min-width: 140px; padding: 9px 12px;">
             <button class="btn-hero" id="btnCheckPinBalance" type="submit" style="min-height: 38px;" data-i18n="unlock">Unlock</button>
           </form>
-          <p id="pinBalanceResult" class="mono section-sub" style="margin-top: 6px; min-height: 1.1em; word-break: break-word;" role="status"></p>
+          <p id="pinBalanceResult" class="mono section-sub" role="status"></p>
         </div>
 
         <!-- Compact Masked Breakdown -->
@@ -179,17 +185,19 @@
           <p id="signingKeyStatusDetails" style="font-size: 12px; color: var(--text-sec); line-height: 1.45;"></p>
           <div id="retryEnrollWrap" class="hidden" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
             <input id="enrollKeyPassword" type="password" placeholder="Account password" class="mono" style="flex: 1; min-width: 150px;">
-            <button type="button" id="btnRetryEnrollKey" class="btn-sub btn-sm">Enable Security</button>
+            <button type="button" id="btnRetryEnrollKey" class="btn-sub btn-sm" data-i18n="sec_enable_btn">Enable Security</button>
           </div>
         </div>
 
         <form id="sendForm" novalidate style="display: flex; flex-direction: column; gap: 16px;">
           <label>
             <span id="recipientLabel" data-i18n="recipient_upi">Recipient UPI ID</span>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <input id="sendRecipient" placeholder="name@airupi" class="mono" autocomplete="off" style="flex: 1; min-width: 0;">
-              <button type="button" id="btnVerifyMerchant" class="btn-sub" style="white-space: nowrap;" data-i18n="verify">Verify</button>
-              <button type="button" id="btnSendScanQr" class="btn-sub" style="white-space: nowrap; border-color: var(--accent-border); color: var(--accent-text);" data-i18n="scan_qr">Scan QR</button>
+            <div class="recipient-row">
+              <input id="sendRecipient" placeholder="name@airupi" class="mono" autocomplete="off">
+              <div class="recipient-actions">
+                <button type="button" id="btnVerifyMerchant" class="btn-sub" style="white-space: nowrap;" data-i18n="verify">Verify</button>
+                <button type="button" id="btnSendScanQr" class="btn-sub" style="white-space: nowrap; border-color: var(--accent-border); color: var(--accent-text);" data-i18n="scan_qr">Scan QR</button>
+              </div>
             </div>
           </label>
           <div id="verifiedMerchantCard" class="hidden mono section-sub" style="color: var(--ok); margin-top: -8px;"></div>
@@ -230,7 +238,7 @@
         <p id="sendResultMsg" class="mono section-sub" style="min-height: 1.4em;" role="status"></p>
 
         <div id="voucherQrContainer" class="hidden section-block divider-top" style="text-align: center; align-items: center;">
-          <span style="font-weight: 700; color: var(--ok); font-size: 13px;">Signed Voucher Ready — Show to Receiver</span>
+          <span style="font-weight: 700; color: var(--ok); font-size: 13px;" data-i18n="signed_voucher_ready">Signed Voucher Ready — Show to Receiver</span>
           <span id="voucherExpiryBadge" class="pill btn-sm mono" style="color: var(--warn); border-color: var(--warn-border);">Expires in 05:00</span>
           <div id="qrcode-display" class="qr-frame"></div>
           <small class="mono section-sub" style="word-break: break-all;" id="voucherDetailsPreview"></small>
@@ -382,6 +390,17 @@
             </div>
           </div>
 
+          <!-- Voice Alerts (Web Speech API) & Onboarding Guide -->
+          <div class="settings-group">
+            <span class="section-label" data-i18n="voice_section">Voice Alerts</span>
+            <small class="section-sub" data-i18n="voice_note">Reads important payment confirmations and alerts aloud in your selected language.</small>
+            <div class="seg" role="radiogroup" aria-label="Voice alerts">
+              <button class="on" type="button" id="ttsSegOn" data-tts-choice="1" data-i18n="voice_on">On</button>
+              <button type="button" id="ttsSegOff" data-tts-choice="0" data-i18n="voice_off">Off</button>
+            </div>
+            <button type="button" class="btn-sub btn-sm" id="btnReplayOnboarding" style="align-self: flex-start; margin-top: 6px;" data-i18n="onb_replay">Show Onboarding Guide</button>
+          </div>
+
           <!-- Role Shortcut Buttons -->
           <div id="adminAccessBtnWrap" class="settings-group hidden">
             <button class="btn-sub" id="btnOpenAdminFromProfile" type="button" style="width: 100%;">Open Admin Console</button>
@@ -402,7 +421,7 @@
           <!-- Change Password -->
           <div id="profilePasswordCard" class="settings-group hidden">
             <span class="section-label" data-i18n="change_password_section">Change Password</span>
-            <small class="section-sub">Re-encrypts this device's payment security. Forgotten-password recovery is not implemented.</small>
+            <small class="section-sub" data-i18n="change_pwd_note">Re-encrypts this device's payment security. Forgotten-password recovery is not implemented.</small>
             <input id="chgPwdCurrent" type="password" autocomplete="current-password" placeholder="Current password" class="mono">
             <input id="chgPwdNew" type="password" autocomplete="new-password" placeholder="New password (min 6 chars)" class="mono">
             <input id="chgPwdConfirm" type="password" autocomplete="new-password" placeholder="Confirm new password" class="mono">
@@ -557,7 +576,7 @@
         </div>
 
         <div id="bankTab-overview" class="section-block">
-          <div class="metric-strip cols-4">
+          <div class="metric-strip cols-3-resp">
             <div class="metric-item"><small>Settled</small><h2 id="bankCountSettled" style="color: var(--ok);">--</h2></div>
             <div class="metric-item"><small>Volume</small><h2 id="bankVolSettled" style="color: var(--ok);">--</h2></div>
             <div class="metric-item"><small>Pending</small><h2 id="bankCountPending" style="color: var(--warn);">--</h2></div>
@@ -632,7 +651,10 @@
   <div id="accountModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="modal-card">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-        <h2 id="authModalTitle" style="font-size: 17px;" data-i18n="auth_title">Account</h2>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span class="brand-logo-wrap modal-logo-wrap"><img class="modal-logo" src="/static/icons/gold-paper-airplane-mark.svg" alt="" width="22" height="22" aria-hidden="true"></span>
+          <h2 id="authModalTitle" style="font-size: 17px;" data-i18n="auth_title">Account</h2>
+        </div>
         <button type="button" class="btn-icon" id="closeAuthModalBtn" aria-label="Close">✕</button>
       </div>
 
@@ -684,8 +706,8 @@
   <div id="successModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="successModalTitle">
     <div class="modal-card" style="text-align: center;">
       <div style="color: var(--ok); font-size: 28px; margin-bottom: 4px;">✓</div>
-      <h2 id="successModalTitle" style="color: var(--ok); font-size: 18px; margin-bottom: 4px;">PAYMENT VERIFIED OFFLINE</h2>
-      <p class="section-sub" style="margin-bottom: 12px;">Offline — Pending: Payment verified offline — awaiting reconciliation &amp; bank settlement.</p>
+      <h2 id="successModalTitle" style="color: var(--ok); font-size: 18px; margin-bottom: 4px;" data-i18n="modal_verified_title">PAYMENT VERIFIED OFFLINE</h2>
+      <p class="section-sub" style="margin-bottom: 12px;" data-i18n="modal_verified_sub">Offline — Pending: Payment verified offline — awaiting reconciliation &amp; bank settlement.</p>
 
       <div id="merchantReceiptQrWrap" class="hidden" style="margin-bottom: 14px;">
         <small class="section-label" style="display: block; color: var(--accent-text); margin-bottom: 8px;">Signed Merchant Receipt QR</small>
@@ -710,7 +732,7 @@
         <div class="kv-row"><span class="section-sub">Signature</span><span style="color: var(--ok); font-weight: 600;">Ed25519 Match ✓</span></div>
       </div>
 
-      <button id="modalNextBtn" type="button" class="btn" style="width: 100%;">SCAN NEXT</button>
+      <button id="modalNextBtn" type="button" class="btn" style="width: 100%;" data-i18n="modal_scan_next">Scan Next</button>
     </div>
   </div>
 
@@ -718,11 +740,28 @@
   <div id="txDetailModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="txDetailTitle">
     <div class="modal-card">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-        <h2 id="txDetailTitle" style="font-size: 16px;">Transaction Details</h2>
+        <h2 id="txDetailTitle" style="font-size: 16px;" data-i18n="tx_details_title">Transaction Details</h2>
         <button type="button" class="btn-icon" id="closeTxDetailBtn" aria-label="Close">✕</button>
       </div>
       <div id="txDetailBody" class="mono" style="display: grid; gap: 8px; font-size: 11.5px; word-break: break-word;"></div>
       <button type="button" class="btn-sub" id="txDetailCloseFooterBtn" style="width: 100%; margin-top: 14px;" data-i18n="close">Close</button>
+    </div>
+  </div>
+
+  <!-- First-Run Onboarding Modal (Max 5 Steps, Replayable) -->
+  <div id="onboardingModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="onbTitle">
+    <div class="modal-card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <span id="onbStepCounter" class="section-label">Step 1 of 5</span>
+        <button type="button" class="btn-ghost" id="onbSkipBtn" data-i18n="onb_skip">Skip</button>
+      </div>
+      <h2 id="onbTitle" class="heading-cyan" style="font-size: 20px; margin-bottom: 8px;">Welcome to Air-UPI</h2>
+      <p id="onbBody" style="font-size: 13.5px; line-height: 1.55; color: var(--text-sec); min-height: 66px;"></p>
+      <div id="onbDots" aria-hidden="true" style="display: flex; gap: 6px; margin: 16px 0 18px;"></div>
+      <div style="display: flex; gap: 10px;">
+        <button type="button" class="btn-sub" id="onbBackBtn" style="flex: 1;" data-i18n="onb_back">Back</button>
+        <button type="button" class="btn" id="onbNextBtn" style="flex: 1;" data-i18n="onb_next">Next</button>
+      </div>
     </div>
   </div>
 

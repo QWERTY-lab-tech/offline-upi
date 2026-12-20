@@ -1,0 +1,43 @@
+{
+  "first_submit": {
+    "http": 200,
+    "body": {
+      "balance": 220,
+      "idempotent": false,
+      "settled_at": 1797713645,
+      "settled_by": "merchant",
+      "status": "SETTLED",
+      "tx_id": "0a5c7a7228e55d6d1bb0aa8899d85518bf319febc91747316c3dca55df505639"
+    }
+  },
+  "balances_after_first": {
+    "r3mi": 220,
+    "r3pi": 780
+  },
+  "merchant_retry": {
+    "http": 200,
+    "body": {
+      "balance": 220,
+      "idempotent": true,
+      "settled_at": 1797713645,
+      "status": "SETTLED",
+      "tx_id": "0a5c7a7228e55d6d1bb0aa8899d85518bf319febc91747316c3dca55df505639"
+    }
+  },
+  "payer_retry": {
+    "http": 200,
+    "body": {
+      "balance": 780,
+      "idempotent": true,
+      "settled_at": 1797713645,
+      "status": "SETTLED",
+      "tx_id": "0a5c7a7228e55d6d1bb0aa8899d85518bf319febc91747316c3dca55df505639"
+    }
+  },
+  "balances_after_retries": {
+    "r3mi": 220,
+    "r3pi": 780
+  },
+  "settlement_row_count": 1,
+  "idempotent_pass": true
+}

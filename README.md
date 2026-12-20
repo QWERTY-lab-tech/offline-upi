@@ -8,6 +8,74 @@ Browser payer → signed `v2` QR (with `exp` + DB reservation via `/api/payments
 
 `VOUCHER_ISSUED` / `Offline — Pending` means a voucher is stored locally (and optionally reserved on the switch with a live expiry countdown); `RECEIPT_ISSUED` / `PENDING_SETTLEMENT` means the merchant cryptographically acknowledged the voucher offline; `Uploaded — Awaiting Bank` means one side uploaded a `v1` observation or unreceipted `v2` voucher; `Bank Settled` (`SETTLED`) means the bank simulator atomically committed both debit and credit. A conflicting voucher sharing `(pub_key, nonce)` triggers `DOUBLE_SPEND` detection and flags the payer account (`users.is_flagged = 1`). Exact retries are idempotent. The separate FastAPI Python bank demo (`npci_server.py`) uses another format and returns 503 on legacy unsafe mutating endpoints.
 
+## One-Page Architecture Diagram
+
+```mermaid
+flowchart LR
+  subgraph Payer["Payer Device (PWA / Offline)"]
+    PK["IndexedDB Keystore<br/>(PBKDF2 310k + AES-256-GCM)"]
+    PV["Sign v2 Voucher QR<br/>(Ed25519 + exp + nonce)"]
+    PL["Local Ledger &<br/>Single-Pending Lock"]
+    TTS1["i18n (EN/HI/TE) +<br/>TTS + 4-Step Guide"]
+  end
+
+  subgraph Merchant["Merchant Device (PWA / Offline)"]
+    MS["jsQR Scanner +<br/>Offline Ed25519 Verify"]
+    MR["Sign RECEIPT|2 QR<br/>(Bound to tx_id)"]
+    ML["Replay Set &<br/>Local Ledger"]
+  end
+
+  subgraph Switch["Flask NPCI Simulator (server.py)"]
+    API["Auth + CSRF + RBAC +<br/>Rate Limiter (429)"]
+    SET["/api/settlement/submit<br/>BEGIN IMMEDIATE Atomic"]
+    DB[("SQLite WAL<br/>users · settlements · ledger_entries<br/>pending_payment_locks · audit_logs")]
+    ADM["Admin Console<br/>/api/admin/{users,audit,ledger}<br/>/api/reconciliation"]
+  end
+
+  PK --> PV --> PL
+  PV -- "Optical QR (Zero-RF)" --> MS
+  MS --> MR --> ML
+  MR -. "Receipt QR (Zero-RF)" .-> PL
+  PL -- "Reconnect (1st device)" --> API
+  ML -- "Reconnect (1st device)" --> API
+  API --> SET --> DB
+  DB --> ADM
+```
+
+## Quick Start (One Command)
+
+- **Windows PowerShell:**
+  ```powershell
+  .\start.ps1
+  ```
+- **Docker Compose:**
+  ```bash
+  docker compose up --build
+  ```
+- **Environment variables:** Copy `.env.example` to `.env` (never commit `.env`). `AIRUPI_SECRET_KEY` (32+ chars) is required at startup. Set `AIRUPI_ENV=production` to disable demo accounts and enforce `Secure` cookies + HSTS.
+
+## Features Added in Phase-2
+- **Multilingual UI:** English, Hindi (`हिन्दी`), and Telugu (`తెలుగు`) switcher in **Profile**, with 165 matching keys in `static/js/app.js` and Noto Sans Devanagari/Telugu font stacks.
+- **Voice Alerts (TTS):** Web Speech API readouts in `en-IN` / `hi-IN` / `te-IN` with automatic voice fallback when a device lacks a Telugu/Hindi voice, toggleable in **Profile**.
+- **Replayable Onboarding:** 4-step first-run guide (`Skip` / `Back` / `Next` / `Done`) plus **Replay Guide** button in **Profile**.
+- **Double-Entry Ledger:** Non-destructive `ledger_entries` table recording balanced `DEBIT`/`CREDIT` pairs atomically per settlement (`GET /api/admin/ledger`).
+- **Hardened API Security:** Strict CSRF enforcement when `Origin` is present, `key_bound` revocation enforcement, pre-hash login lockout + dummy hash timing shield, rate limiting on auth/PIN/lookup endpoints, `get_json_object()` validation, `MAX_CONTENT_LENGTH = 256 KB`, and `Permissions-Policy`.
+
+## Testing, Coverage & Real Benchmarks
+
+```powershell
+$env:AIRUPI_SECRET_KEY = "test-secret-key-for-local-unit-tests-0123456789abcdef"
+.\.venv\Scripts\python.exe -m unittest test_phase1_security test_phase2_security test_secure_sync test_multiuser test_server test_security_audit test_20_vouchers_reconciliation -v
+.\.venv\Scripts\python.exe test_crypto_compat.py
+```
+
+Measured results (local Python 3.14 `.venv`, SQLite WAL):
+- **Unit & security tests:** 45 total (`44 passed`, `1 skipped` because Node.js is not installed)
+- **20-voucher / 5 double-spend test (`test_20_vouchers_reconciliation`):** `15/15` settled, `5/5 (100%)` double-spends detected, payer flagged, `100%` payer/merchant reconciliation match, balanced double-entry ledger (`150000` paise debits == credits)
+- **Backend coverage (`server.py` AST statements via stdlib `trace`):** `1097/1397 = 78.5%` (exceeds `>= 60%`)
+- **Offline crypto cycle (sign + verify + receipt sign + verify):** `2.561 ms` (well under `< 5 s`)
+- **100 vouchers settled via `/api/settlement/submit`:** `100/100` in `6.320 s` (`63.2 ms/voucher`, under `< 10 s`)
+
 ## Windows setup
 
 ```powershell

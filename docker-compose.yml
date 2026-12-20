@@ -1,0 +1,20 @@
+services:
+  airupi:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      AIRUPI_SECRET_KEY: ${AIRUPI_SECRET_KEY:-change-me-to-a-random-32-plus-char-secret-key}
+      AIRUPI_ENV: ${AIRUPI_ENV:-development}
+      AIRUPI_DEMO_ACCOUNTS: ${AIRUPI_DEMO_ACCOUNTS:-1}
+      AIRUPI_INITIAL_BALANCE: ${AIRUPI_INITIAL_BALANCE:-10000}
+      AIRUPI_VOUCHER_EXPIRY_SECONDS: ${AIRUPI_VOUCHER_EXPIRY_SECONDS:-300}
+      AIRUPI_PER_VOUCHER_CAP: ${AIRUPI_PER_VOUCHER_CAP:-5000}
+      AIRUPI_OFFLINE_LIMIT: ${AIRUPI_OFFLINE_LIMIT:-10000}
+      AIRUPI_SYNC_DB: /app/data/airupi_sync.db
+    volumes:
+      - airupi_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  airupi_data:

@@ -42,17 +42,48 @@ flowchart LR
   DB --> ADM
 ```
 
-## Quick Start (One Command)
+## Quick Start (One-Line Command)
+
+> **Prerequisites:** Python 3.10+ (plus `git`, or automatic GitHub archive download if `git` is absent). Both bootstrap scripts create an isolated `.venv` inside `./offline-upi`, install only the pinned runtime packages, generate an ephemeral `AIRUPI_SECRET_KEY`, and launch on `http://127.0.0.1:5000`.
+
+### Remote Install & Run (Single Line)
 
 - **Windows PowerShell:**
   ```powershell
-  .\start.ps1
+  irm https://raw.githubusercontent.com/QWERTY-lab-tech/offline-upi/phase2/i18n-security-audit/install.ps1 | iex
   ```
-- **Docker Compose:**
+- **Windows CMD:**
+  ```cmd
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/QWERTY-lab-tech/offline-upi/phase2/i18n-security-audit/install.ps1 | iex"
+  ```
+- **macOS / Linux / Git Bash:**
   ```bash
-  docker compose up --build
+  curl -fsSL https://raw.githubusercontent.com/QWERTY-lab-tech/offline-upi/phase2/i18n-security-audit/install.sh | bash
   ```
-- **Environment variables:** Copy `.env.example` to `.env` (never commit `.env`). `AIRUPI_SECRET_KEY` (32+ chars) is required at startup. Set `AIRUPI_ENV=production` to disable demo accounts and enforce `Secure` cookies + HSTS.
+
+### Direct `git clone` One-Liners (No Piped Remote Script)
+
+- **Windows PowerShell:**
+  ```powershell
+  git clone --depth 1 -b phase2/i18n-security-audit https://github.com/QWERTY-lab-tech/offline-upi.git; if ($?) { Set-Location offline-upi; powershell -NoProfile -ExecutionPolicy Bypass -File .\start.ps1 }
+  ```
+- **Windows CMD:**
+  ```cmd
+  git clone --depth 1 -b phase2/i18n-security-audit https://github.com/QWERTY-lab-tech/offline-upi.git && cd offline-upi && start.bat
+  ```
+- **macOS / Linux:**
+  ```bash
+  git clone --depth 1 -b phase2/i18n-security-audit https://github.com/QWERTY-lab-tech/offline-upi.git && cd offline-upi && bash start.sh
+  ```
+
+### Already Cloned (Local Run)
+
+- **Windows PowerShell:** `.\start.ps1` (optional: `-Port 5001`, `-HostAddr 0.0.0.0`)
+- **Windows CMD:** `start.bat`
+- **macOS / Linux / Git Bash:** `bash start.sh` (optional: `--port 5001`, `--host 0.0.0.0`)
+- **Docker Compose:** `docker compose up --build`
+- **Custom port:** If port `5000` is occupied (for example by macOS AirPlay Receiver), set `AIRUPI_PORT=5001` before running the one-liner or pass `-Port 5001` / `--port 5001`.
+- **Environment variables:** Copy `.env.example` to `.env` (never commit `.env`). `start.ps1` and `start.sh` automatically load `.env` without overwriting already-set variables. `AIRUPI_SECRET_KEY` (32+ chars) is required at startup (auto-generated ephemerally by the launchers if omitted). Set `AIRUPI_ENV=production` to disable demo accounts and enforce `Secure` cookies + HSTS.
 
 ## Features Added in Phase-2
 - **Multilingual UI:** English, Hindi (`हिन्दी`), and Telugu (`తెలుగు`) switcher in **Profile**, with 165 matching keys in `static/js/app.js` and Noto Sans Devanagari/Telugu font stacks.

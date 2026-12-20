@@ -94,18 +94,48 @@ flowchart LR
 
 ## Testing, Coverage & Real Benchmarks
 
+Run the full automated suite (unit, security, 20-voucher / 5 double-spend reconciliation, crypto compatibility, end-to-end PWA flow, and `>= 60%` backend coverage gate) in **one command**:
+
 ```powershell
-$env:AIRUPI_SECRET_KEY = "test-secret-key-for-local-unit-tests-0123456789abcdef"
-.\.venv\Scripts\python.exe -m unittest test_phase1_security test_phase2_security test_secure_sync test_multiuser test_server test_security_audit test_20_vouchers_reconciliation -v
-.\.venv\Scripts\python.exe test_crypto_compat.py
+# Windows
+.\.venv\Scripts\python.exe run_tests.py
+
+# Performance benchmark (offline crypto < 5 s, 100-voucher settlement < 10 s)
+.\.venv\Scripts\python.exe perf_benchmark.py
+
+# Run everything together (tests + coverage + benchmark)
+.\.venv\Scripts\python.exe run_tests.py --with-perf
 ```
 
+On macOS / Linux, replace `.\.venv\Scripts\python.exe` with `./.venv/bin/python`. Optional flags: `--json` (machine-readable report for evidence), `--quiet` (compact unittest output), `--min-coverage 60`, `--vouchers 100`, `--crypto-runs 100`.
+
 Measured results (local Python 3.14 `.venv`, SQLite WAL):
-- **Unit & security tests:** 45 total (`44 passed`, `1 skipped` because Node.js is not installed)
+- **Unit & security suite (`run_tests.py`):** 45 total (`44 passed`, `1 skipped` because Node.js is not installed, `0 failed`, `0 errors`)
 - **20-voucher / 5 double-spend test (`test_20_vouchers_reconciliation`):** `15/15` settled, `5/5 (100%)` double-spends detected, payer flagged, `100%` payer/merchant reconciliation match, balanced double-entry ledger (`150000` paise debits == credits)
-- **Backend coverage (`server.py` AST statements via stdlib `trace`):** `1097/1397 = 78.5%` (exceeds `>= 60%`)
-- **Offline crypto cycle (sign + verify + receipt sign + verify):** `2.561 ms` (well under `< 5 s`)
-- **100 vouchers settled via `/api/settlement/submit`:** `100/100` in `6.320 s` (`63.2 ms/voucher`, under `< 10 s`)
+- **Crypto compatibility (`test_crypto_compat.py`):** PASS (Ed25519 canonical bytes, tamper rejection, replay key)
+- **End-to-end PWA flow (`test_e2e_pwa_flow.py`):** PASS (PWA assets, offline mint/verify/replay check, payer & merchant sync, `missing_merchant` → `reconciled`, idempotency, tamper & conflict detection)
+- **Backend coverage (`server.py` AST statements via stdlib `trace`):** `1104/1395 = 79.1%` (exceeds `>= 60%`)
+- **Offline crypto cycle (`perf_benchmark.py`, 100 runs):** avg `0.773 ms`, p95 `0.977 ms`, max `3.017 ms` (target `< 5.0 s`; excludes human camera/QR aiming time)
+- **100 vouchers settled via `/api/settlement/submit` (`perf_benchmark.py`):** `100/100` in `2.831 s` (`28.26 ms/voucher`, p95 `32.52 ms`, `35.3 tx/s`, target `< 10.0 s`; `ledger_balanced=True`, `balances_ok=True`)
+
+## Environment Variables
+
+Copy `.env.example` to `.env` to customize (never commit `.env`).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AIRUPI_SECRET_KEY` | *(required; launchers generate ephemerally)* | Session signing secret (`>= 32` chars; no hardcoded fallback) |
+| `AIRUPI_ENV` | `development` | Set to `production` to disable demo accounts and enforce `Secure` cookies + HSTS |
+| `AIRUPI_DEMO_ACCOUNTS` | `1` (dev) / `0` (prod) | Enable or disable seeded demo accounts (`sender`, `merchant`, `receiver`, `admin`) |
+| `AIRUPI_SESSION_SECURE` | `0` (dev) / `1` (prod) | Force `Secure` attribute on session cookies |
+| `AIRUPI_SYNC_DB` | `airupi_sync.db` | SQLite WAL database path |
+| `AIRUPI_INITIAL_BALANCE` | `10000` (`0` in prod) | Starting balance (INR) for newly seeded/registered dev accounts |
+| `AIRUPI_VOUCHER_EXPIRY_SECONDS` | `300` | Signed `v2` voucher expiry window (clamped `30`–`3600` s) |
+| `AIRUPI_PER_VOUCHER_CAP` | `5000` | Maximum INR amount per offline voucher |
+| `AIRUPI_OFFLINE_LIMIT` | `10000` | Rolling 24-hour offline spending limit (INR) per payer |
+| `AIRUPI_REG_RATE_LIMIT` | `60` | Registration requests allowed per minute per IP |
+| `AIRUPI_PORT` / `AIRUPI_HOST` | `5000` / `127.0.0.1` | Bind port and interface for `start.ps1` / `start.sh` |
+| `AIRUPI_NO_START` | `0` | Set to `1` to install/verify without launching the server |
 
 ## Windows setup
 

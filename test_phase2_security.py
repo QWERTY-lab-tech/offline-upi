@@ -70,6 +70,7 @@ class Phase2SecurityTests(unittest.TestCase):
         with closing(self.server.get_db()) as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM pending_payment_locks")
+            db.execute("DELETE FROM ledger_entries")
             db.execute("DELETE FROM settlements")
             db.execute("DELETE FROM payer_transactions")
             db.execute("DELETE FROM merchant_transactions")

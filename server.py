@@ -7,6 +7,7 @@ import time
 import base64
 import binascii
 import hashlib
+import re
 from urllib.parse import urlparse
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey, Ed25519PrivateKey
 from flask import Flask, request, jsonify, render_template, send_from_directory, session
@@ -76,8 +77,44 @@ class SlidingWindowLimiter:
             self._buckets[key] = hits
             return True
 
+    def is_limited(self, key: str, limit: int, window_seconds: int = 60) -> bool:
+        now = time.time()
+        cutoff = now - window_seconds
+        with self._lock:
+            hits = [t for t in self._buckets.get(key, []) if t > cutoff]
+            self._buckets[key] = hits
+            return len(hits) >= limit
+
+    def record_hit(self, key: str, window_seconds: int = 60) -> int:
+        now = time.time()
+        cutoff = now - window_seconds
+        with self._lock:
+            hits = [t for t in self._buckets.get(key, []) if t > cutoff]
+            hits.append(now)
+            self._buckets[key] = hits
+            return len(hits)
+
+    def reset(self, key: str) -> None:
+        with self._lock:
+            self._buckets.pop(key, None)
+
 
 _RATE_LIMITER = SlidingWindowLimiter()
+_IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
+_DUMMY_PASSWORD_HASH = generate_password_hash("airupi-timing-shield-placeholder-never-matches")
+
+
+def get_json_object():
+    """Parse JSON request body and require a JSON object (dict) to avoid 500s on arrays/primitives."""
+    data = request.get_json(silent=True)
+    if data is None:
+        raw = request.get_data(cache=True)
+        if not raw or not raw.strip():
+            return {}, None
+        return None, (jsonify(error="Malformed JSON request body"), 400)
+    if not isinstance(data, dict):
+        return None, (jsonify(error="JSON object body required"), 400)
+    return data, None
 
 
 def ensure_csrf_token() -> str:
@@ -99,6 +136,7 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = IS_PRODUCTION or (
     os.environ.get("AIRUPI_SESSION_SECURE", "").strip().lower() in ("1", "true", "yes")
 )
+app.config["MAX_CONTENT_LENGTH"] = 256 * 1024
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 
 
@@ -117,8 +155,8 @@ def enforce_csrf_and_origin():
             expected_tok = session.get("csrf_token")
             if expected_tok and request.path not in ("/api/auth/login", "/api/auth/register"):
                 provided = request.headers.get("X-CSRF-Token")
-                if provided is not None and not secrets.compare_digest(provided, expected_tok):
-                    return jsonify(error="Invalid CSRF token"), 403
+                if not provided or not secrets.compare_digest(provided, expected_tok):
+                    return jsonify(error="Invalid or missing CSRF token"), 403
 
 @app.after_request
 def add_security_headers(response):
@@ -126,6 +164,9 @@ def add_security_headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=(), payment=()"
+    if IS_PRODUCTION:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
         "script-src 'self'; "
@@ -245,7 +286,7 @@ def init_sync_db():
             name TEXT NOT NULL,
             vpa TEXT UNIQUE NOT NULL,
             role TEXT NOT NULL,
-            balance INTEGER NOT NULL DEFAULT 10000,
+            balance INTEGER NOT NULL DEFAULT 10000 CHECK (balance >= 0),
             pub_key TEXT NOT NULL,
             key_bound INTEGER NOT NULL DEFAULT 1,
             created_at INTEGER NOT NULL
@@ -305,6 +346,27 @@ def init_sync_db():
         CREATE INDEX IF NOT EXISTS idx_pending_locks_vpa_status
         ON pending_payment_locks(LOWER(payer_vpa), status)
     """)
+
+    # Double-entry immutable ledger (every settled transfer records balanced DEBIT + CREDIT rows)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS ledger_entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tx_ref TEXT NOT NULL,
+            pub_key TEXT NOT NULL,
+            nonce INTEGER NOT NULL,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            user_vpa TEXT NOT NULL,
+            counterparty_vpa TEXT NOT NULL,
+            entry_type TEXT NOT NULL CHECK (entry_type IN ('DEBIT', 'CREDIT')),
+            amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+            balance_before_paise INTEGER NOT NULL CHECK (balance_before_paise >= 0),
+            balance_after_paise INTEGER NOT NULL CHECK (balance_after_paise >= 0),
+            created_at INTEGER NOT NULL,
+            UNIQUE(tx_ref, entry_type)
+        )
+    """)
+    c.execute("CREATE INDEX IF NOT EXISTS idx_ledger_entries_user ON ledger_entries(user_id, created_at)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_ledger_entries_ref ON ledger_entries(tx_ref)")
 
     # Backward-compatible non-destructive migrations for pre-existing databases
     for table in ("payer_transactions", "merchant_transactions"):
@@ -548,8 +610,50 @@ def compute_offline_spent_24h(conn, payer_vpa: str, exclude_key=None) -> int:
 
 
 # ---------------------------------------------------------------------------
-# Authoritative Atomic Settlement Engine (Integer Paise & Rupees)
+# Authoritative Double-Entry Ledger & Atomic Settlement Engine (Integer Paise)
 # ---------------------------------------------------------------------------
+def record_double_entry_ledger(
+    conn,
+    tx_ref: str,
+    pub_key: str,
+    nonce: int,
+    payer_id: int,
+    payer_vpa: str,
+    payee_id: int,
+    payee_vpa: str,
+    amt_rupees: int,
+    payer_before_rupees: int,
+    payee_before_rupees: int,
+    now_ts: int,
+):
+    """Record paired immutable DEBIT and CREDIT rows atomically inside the active DB transaction."""
+    amt_paise = int(amt_rupees) * 100
+    payer_before_paise = int(payer_before_rupees) * 100
+    payer_after_paise = payer_before_paise - amt_paise
+    payee_before_paise = int(payee_before_rupees) * 100
+    payee_after_paise = payee_before_paise + amt_paise
+    if amt_paise <= 0 or payer_after_paise < 0:
+        raise RuntimeError("Invalid double-entry ledger amounts")
+    conn.execute(
+        """
+        INSERT INTO ledger_entries (
+            tx_ref, pub_key, nonce, user_id, user_vpa, counterparty_vpa,
+            entry_type, amount_paise, balance_before_paise, balance_after_paise, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'DEBIT', ?, ?, ?, ?)
+        """,
+        (tx_ref, pub_key, nonce, payer_id, payer_vpa, payee_vpa, amt_paise, payer_before_paise, payer_after_paise, now_ts),
+    )
+    conn.execute(
+        """
+        INSERT INTO ledger_entries (
+            tx_ref, pub_key, nonce, user_id, user_vpa, counterparty_vpa,
+            entry_type, amount_paise, balance_before_paise, balance_after_paise, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'CREDIT', ?, ?, ?, ?)
+        """,
+        (tx_ref, pub_key, nonce, payee_id, payee_vpa, payer_vpa, amt_paise, payee_before_paise, payee_after_paise, now_ts),
+    )
+
+
 def process_settlements(conn=None):
     """
     Atomically settle matching authenticated payer/merchant vouchers.
@@ -622,6 +726,7 @@ def process_settlements(conn=None):
                 ON sender.id = p.submitted_by
                AND LOWER(sender.vpa) = LOWER(p.payer)
                AND sender.pub_key = p.pub_key
+               AND sender.key_bound = 1
             INNER JOIN users recipient
                 ON recipient.id = m.submitted_by
                AND LOWER(recipient.vpa) = LOWER(m.payee)
@@ -655,12 +760,16 @@ def process_settlements(conn=None):
                 now = int(time.time())
 
                 payer_row = conn.execute("SELECT id, balance FROM users WHERE id = ?", (payer_id,)).fetchone()
-                if not payer_row:
+                payee_row = conn.execute("SELECT id, balance FROM users WHERE id = ?", (payee_id,)).fetchone()
+                if not payer_row or not payee_row:
                     continue
 
                 if payer_row["balance"] < amt_rupees:
                     deferred.append(tx)
                     continue
+
+                payer_before = payer_row["balance"]
+                payee_before = payee_row["balance"]
 
                 # Atomic balance transfer bounded by sender's live balance inside BEGIN IMMEDIATE
                 debit_cur = conn.execute(
@@ -676,6 +785,22 @@ def process_settlements(conn=None):
                 )
                 if credit_cur.rowcount != 1:
                     raise RuntimeError("Atomic payee credit failed")
+
+                tx_ref = f"{pub_key}:{nonce}"
+                record_double_entry_ledger(
+                    conn,
+                    tx_ref=tx_ref,
+                    pub_key=pub_key,
+                    nonce=nonce,
+                    payer_id=payer_id,
+                    payer_vpa=payer_vpa,
+                    payee_id=payee_id,
+                    payee_vpa=payee_vpa,
+                    amt_rupees=amt_rupees,
+                    payer_before_rupees=payer_before,
+                    payee_before_rupees=payee_before,
+                    now_ts=now,
+                )
 
                 settle_cur = conn.execute("""
                     INSERT INTO settlements (
@@ -833,7 +958,9 @@ def service_worker():
 # ---------------------------------------------------------------------------
 @app.route("/api/auth/register", methods=["POST"])
 def auth_register():
-    data = request.get_json(silent=True) or {}
+    data, err = get_json_object()
+    if err:
+        return err
     name = (data.get("name") or "").strip() if isinstance(data.get("name"), str) else ""
     username = (data.get("username") or "").strip().lower() if isinstance(data.get("username"), str) else ""
     password = (data.get("password") or "").strip() if isinstance(data.get("password"), str) else ""
@@ -941,7 +1068,11 @@ def auth_enroll_key():
     user = get_current_user()
     if not user:
         return jsonify(error="Unauthenticated"), 401
-    data = request.get_json(silent=True) or {}
+    if not _RATE_LIMITER.allow(f"enroll:{user['id']}", limit=15, window_seconds=60):
+        return jsonify(error="Too many key enrollment attempts. Please retry shortly."), 429
+    data, err = get_json_object()
+    if err:
+        return err
     pub_key = (data.get("pub_key") or "").strip() if isinstance(data.get("pub_key"), str) else ""
     try:
         pub_key = parse_ed25519_pubkey(pub_key)
@@ -1007,7 +1138,9 @@ def auth_enroll_key():
 
 @app.route("/api/auth/login", methods=["POST"])
 def auth_login():
-    data = request.get_json(silent=True) or {}
+    data, err = get_json_object()
+    if err:
+        return err
     username = (data.get("username") or "").strip() if isinstance(data.get("username"), str) else ""
     password = (data.get("password") or "").strip() if isinstance(data.get("password"), str) else ""
 
@@ -1016,6 +1149,10 @@ def auth_login():
     ip_addr = request.remote_addr or "local"
     if not _RATE_LIMITER.allow(f"login_ip:{ip_addr}", limit=120, window_seconds=60):
         return jsonify(error="Too many login requests. Please retry shortly."), 429
+    fail_key_ip = f"login_fail:{ip_addr}:{username.lower()}"
+    fail_key_acct = f"login_fail_acct:{username.lower()}"
+    if _RATE_LIMITER.is_limited(fail_key_ip, limit=10, window_seconds=60) or _RATE_LIMITER.is_limited(fail_key_acct, limit=20, window_seconds=60):
+        return jsonify(error="Too many failed login attempts. Try again in 60 seconds."), 429
 
     conn = get_db()
     user_row = conn.execute(
@@ -1024,12 +1161,18 @@ def auth_login():
     ).fetchone()
     conn.close()
 
-    if not user_row or not check_password_hash(user_row["password_hash"], password):
-        if not _RATE_LIMITER.allow(f"login_fail:{ip_addr}:{username.lower()}", limit=10, window_seconds=60):
-            return jsonify(error="Too many failed login attempts. Try again in 60 seconds."), 429
+    # Constant-work hash check prevents timing-based account enumeration when user is missing
+    stored_hash = user_row["password_hash"] if user_row else _DUMMY_PASSWORD_HASH
+    password_ok = check_password_hash(stored_hash, password)
+    if not user_row or not password_ok:
+        _RATE_LIMITER.record_hit(fail_key_ip, window_seconds=60)
+        _RATE_LIMITER.record_hit(fail_key_acct, window_seconds=60)
         safe_uname = "".join(c for c in username[:40] if ord(c) >= 32)
         log_audit("LOGIN_FAILED", f"Invalid credentials for '{safe_uname}'")
         return jsonify(error="Invalid username or password"), 401
+
+    _RATE_LIMITER.reset(fail_key_ip)
+    _RATE_LIMITER.reset(fail_key_acct)
 
     session.clear()
     session["user_id"] = user_row["id"]
@@ -1080,7 +1223,11 @@ def auth_set_pin():
     user = get_current_user()
     if not user:
         return jsonify(error="Unauthenticated"), 401
-    data = request.get_json(silent=True) or {}
+    if not _RATE_LIMITER.allow(f"set_pin:{user['id']}", limit=10, window_seconds=60):
+        return jsonify(error="Too many PIN update attempts. Please retry in 60 seconds."), 429
+    data, err = get_json_object()
+    if err:
+        return err
     password = (data.get("password") or "").strip() if isinstance(data.get("password"), str) else ""
     upi_pin = (data.get("upi_pin") or "").strip() if isinstance(data.get("upi_pin"), str) else ""
     if not password or not is_valid_upi_pin(upi_pin):
@@ -1147,6 +1294,8 @@ def merchants_lookup():
     user = get_current_user()
     if not user:
         return jsonify(error="Unauthenticated"), 401
+    if not _RATE_LIMITER.allow(f"lookup:{user['id']}", limit=60, window_seconds=60):
+        return jsonify(error="Too many lookup requests. Please retry shortly."), 429
     vpa = (request.args.get("vpa") or "").strip()
     if not vpa or len(vpa) > 100 or "@" not in vpa or any(ord(c) < 32 or c.isspace() or c in "|<>\"'`" for c in vpa):
         return jsonify(error="Enter a valid UPI ID (e.g. merchant@airupi)"), 400
@@ -1183,7 +1332,11 @@ def wallet_balance_pin():
         return jsonify(error="Unauthenticated"), 401
     if user["role"] == "admin":
         return jsonify(error="Forbidden: Admin accounts do not hold payment wallets"), 403
-    data = request.get_json(silent=True) or {}
+    if not _RATE_LIMITER.allow(f"pin_bal:{user['id']}", limit=30, window_seconds=60):
+        return jsonify(error="Too many balance check attempts. Please retry shortly."), 429
+    data, err = get_json_object()
+    if err:
+        return err
     upi_pin = (data.get("upi_pin") or "").strip() if isinstance(data.get("upi_pin"), str) else ""
     conn = get_db()
     try:
@@ -1428,18 +1581,36 @@ def user_transactions():
             ).fetchall()
         ]
 
-        settlement_map = {
-            (r["pub_key"], r["nonce"]): r["status"]
-            for r in cur.execute("SELECT pub_key, nonce, status FROM settlements").fetchall()
-        }
-        payer_map = {
-            (r["pub_key"], r["nonce"]): r
-            for r in cur.execute("SELECT pub_key, nonce, payer, payee, amount, timestamp, signature FROM payer_transactions").fetchall()
-        }
-        merchant_map = {
-            (r["pub_key"], r["nonce"]): r
-            for r in cur.execute("SELECT pub_key, nonce, payer, payee, amount, timestamp, signature FROM merchant_transactions").fetchall()
-        }
+        user_keys = {(tx["pub_key"], tx["nonce"]) for tx in (payer_txs + merchant_txs)}
+        settlement_map = {}
+        payer_map = {}
+        merchant_map = {}
+        if user_keys:
+            # Query only keys belonging to the authenticated user (no full-table cross-user scan)
+            key_list = list(user_keys)
+            placeholders = ",".join(["(?,?)"] * len(key_list))
+            flat_params = [val for pair in key_list for val in pair]
+            settlement_map = {
+                (r["pub_key"], r["nonce"]): r["status"]
+                for r in cur.execute(
+                    f"SELECT pub_key, nonce, status FROM settlements WHERE (pub_key, nonce) IN ({placeholders})",
+                    flat_params,
+                ).fetchall()
+            }
+            payer_map = {
+                (r["pub_key"], r["nonce"]): r
+                for r in cur.execute(
+                    f"SELECT pub_key, nonce, payer, payee, amount, timestamp, signature FROM payer_transactions WHERE (pub_key, nonce) IN ({placeholders})",
+                    flat_params,
+                ).fetchall()
+            }
+            merchant_map = {
+                (r["pub_key"], r["nonce"]): r
+                for r in cur.execute(
+                    f"SELECT pub_key, nonce, payer, payee, amount, timestamp, signature FROM merchant_transactions WHERE (pub_key, nonce) IN ({placeholders})",
+                    flat_params,
+                ).fetchall()
+            }
 
         all_txs = []
         seen = set()
@@ -1543,7 +1714,9 @@ def payments_acquire_pending_lock():
     if user["role"] == "admin":
         return jsonify(error="Forbidden: Admin accounts cannot originate payments"), 403
 
-    data = request.get_json(silent=True) or {}
+    data, err = get_json_object()
+    if err:
+        return err
     rec = data.get("voucher")
     device = data.get("deviceId", "WEB-PWA")
     if not isinstance(device, str) or not device or len(device) > 100 or any(ord(c) < 32 for c in device):
@@ -1682,7 +1855,9 @@ def payments_reserve():
     if user["role"] == "admin":
         return jsonify(error="Forbidden: Admin accounts cannot originate payments"), 403
 
-    data = request.get_json(silent=True) or {}
+    data, err = get_json_object()
+    if err:
+        return err
     rec = data.get("voucher")
     upi_pin = (data.get("upi_pin") or "").strip() if isinstance(data.get("upi_pin"), str) else ""
     idem_key = (data.get("idempotency_key") or "").strip() if isinstance(data.get("idempotency_key"), str) else ""
@@ -1691,8 +1866,8 @@ def payments_reserve():
         return jsonify(error="invalid deviceId"), 400
     if not isinstance(rec, dict) or rec.get("v") != "2":
         return jsonify(error="Signed v2 voucher with explicit expiry required", code="INVALID_VOUCHER"), 400
-    if not idem_key or len(idem_key) < 8 or len(idem_key) > 128:
-        return jsonify(error="Valid idempotency_key required", code="INVALID_IDEMPOTENCY_KEY"), 400
+    if not _IDEMPOTENCY_KEY_RE.match(idem_key):
+        return jsonify(error="Valid idempotency_key required (8-128 safe ASCII characters)", code="INVALID_IDEMPOTENCY_KEY"), 400
 
     conn = get_db()
     try:
@@ -1711,6 +1886,21 @@ def payments_reserve():
             (idem_key, user["id"]),
         ).fetchone()
         if idem_row:
+            try:
+                retry_tx_id = compute_tx_id(rec)
+            except (KeyError, TypeError, ValueError):
+                conn.rollback()
+                return jsonify(error="Invalid voucher payload for idempotency retry", code="INVALID_VOUCHER"), 400
+            if (
+                idem_row["tx_id"] != retry_tx_id
+                or idem_row["payee_vpa"].lower() != str(rec.get("payee", "")).lower()
+                or idem_row["amount"] != rec.get("amt")
+            ):
+                conn.rollback()
+                return jsonify(
+                    error="Idempotency key already used for a different payment request",
+                    code="IDEMPOTENCY_KEY_REUSED",
+                ), 409
             u_row = conn.execute("SELECT balance FROM users WHERE id = ?", (user["id"],)).fetchone()
             reserved = compute_pending_outgoing(conn, user["vpa"])
             conn.commit()
@@ -1841,7 +2031,9 @@ def payments_cancel():
         return jsonify(error="Unauthenticated"), 401
     if user["role"] == "admin":
         return jsonify(error="Forbidden"), 403
-    data = request.get_json(silent=True) or {}
+    data, err = get_json_object()
+    if err:
+        return err
     tx_id = (data.get("tx_id") or "").strip() if isinstance(data.get("tx_id"), str) else ""
     conn = get_db()
     try:
@@ -1893,6 +2085,10 @@ def payments_cancel():
             reserved_balance=reserved_after,
             available_balance=max(0, u_bal - reserved_after),
         )
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -1911,7 +2107,9 @@ def settlement_submit_package():
         return jsonify(error="Unauthenticated"), 401
     if user["role"] == "admin":
         return jsonify(error="Forbidden: Admin accounts cannot submit user settlements"), 403
-    data = request.get_json(silent=True) or {}
+    data, err = get_json_object()
+    if err:
+        return err
     voucher = data.get("voucher")
     receipt = data.get("receipt")
     device = data.get("deviceId", "WEB-PWA")
@@ -1919,6 +2117,8 @@ def settlement_submit_package():
         return jsonify(error="invalid deviceId"), 400
     if not isinstance(voucher, dict) or not isinstance(receipt, dict):
         return jsonify(error="Both signed voucher and signed merchant receipt are required"), 400
+    if voucher.get("v") != "2":
+        return jsonify(error="Single-device settlement requires a signed v2 voucher with expiry", status="REJECTED", reason_code="INVALID_PACKAGE"), 400
 
     conn = get_db()
     try:
@@ -2043,6 +2243,10 @@ def settlement_submit_package():
 
         # Check live payer balance (authoritative server check)
         live_payer = conn.execute("SELECT balance, offline_limit FROM users WHERE id = ?", (payer_row["id"],)).fetchone()
+        live_payee = conn.execute("SELECT balance FROM users WHERE id = ?", (payee_row["id"],)).fetchone()
+        if not live_payee:
+            conn.rollback()
+            return jsonify(status="REJECTED", reason_code="INVALID_RECIPIENT", error="Recipient account not found"), 400
         if live_payer["balance"] < voucher["amt"]:
             reason = f"Insufficient funds: available ₹{live_payer['balance']}, required ₹{voucher['amt']}"
             conn.execute(
@@ -2074,7 +2278,9 @@ def settlement_submit_package():
         if spent_24h + voucher["amt"] > offline_limit:
             flag_payer_risk(conn, payer_row["id"], payer_row["vpa"], f"Offline spending limit exceeded ({spent_24h + voucher['amt']} > {offline_limit})")
 
-        # Atomic debit + credit + dual ledger record + settlement commit + reservation consumption
+        # Atomic debit + credit + double-entry ledger + dual observation + settlement commit + reservation consumption
+        payer_before = live_payer["balance"]
+        payee_before = live_payee["balance"]
         debit_cur = conn.execute(
             "UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ?",
             (voucher["amt"], payer_row["id"], voucher["amt"]),
@@ -2087,6 +2293,21 @@ def settlement_submit_package():
         )
         if credit_cur.rowcount != 1:
             raise RuntimeError("Atomic payee credit failed")
+
+        record_double_entry_ledger(
+            conn,
+            tx_ref=tx_id,
+            pub_key=voucher["pub"],
+            nonce=voucher["n"],
+            payer_id=payer_row["id"],
+            payer_vpa=payer_row["vpa"],
+            payee_id=payee_row["id"],
+            payee_vpa=payee_row["vpa"],
+            amt_rupees=voucher["amt"],
+            payer_before_rupees=payer_before,
+            payee_before_rupees=payee_before,
+            now_ts=now,
+        )
 
         conn.execute(
             "INSERT INTO payer_transactions (device_id,payer,payee,amount,nonce,timestamp,pub_key,signature,received_at,submitted_by,tx_id) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(pub_key, nonce) DO NOTHING",
@@ -2190,6 +2411,38 @@ def admin_audit():
     rows = conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 200").fetchall()
     conn.close()
     return jsonify(status="ok", audit_logs=[dict(r) for r in rows])
+
+
+@app.route("/api/admin/ledger", methods=["GET"])
+def admin_double_entry_ledger():
+    """Admin-only view of the immutable double-entry ledger with live debit/credit balance check."""
+    user = get_current_user()
+    if not user or user["role"] != "admin":
+        if user:
+            log_audit("ADMIN_ACCESS_DENIED", f"Non-admin {user['username']} attempted /api/admin/ledger", user["id"], user["username"])
+        return jsonify(error="Forbidden: Admin access required"), 403
+    conn = get_db()
+    try:
+        rows = conn.execute("SELECT * FROM ledger_entries ORDER BY id DESC LIMIT 400").fetchall()
+        totals = conn.execute(
+            """
+            SELECT
+                COALESCE(SUM(CASE WHEN entry_type = 'DEBIT' THEN amount_paise ELSE 0 END), 0) AS total_debits_paise,
+                COALESCE(SUM(CASE WHEN entry_type = 'CREDIT' THEN amount_paise ELSE 0 END), 0) AS total_credits_paise
+            FROM ledger_entries
+            """
+        ).fetchone()
+    finally:
+        conn.close()
+    debits = totals["total_debits_paise"]
+    credits = totals["total_credits_paise"]
+    return jsonify(
+        status="ok",
+        balanced=(debits == credits),
+        total_debits_paise=debits,
+        total_credits_paise=credits,
+        entries=[dict(r) for r in rows],
+    )
 
 # ---------------------------------------------------------------------------
 # Cryptographic Validation & Identity Binding
@@ -2295,6 +2548,8 @@ def validate(rec, conn=None, check_expiry=False):
             raise ValueError(f"unregistered payer identity {rec['payer']}")
         if payer_row["role"] == "admin":
             raise ValueError("admin account cannot act as payer")
+        if not payer_row["key_bound"]:
+            raise ValueError(f"signing key for {rec['payer']} is not bound or has been revoked")
         if payer_row["pub_key"] != rec["pub"]:
             raise ValueError(f"unauthorized public key for registered identity {rec['payer']}")
         if not payee_row:

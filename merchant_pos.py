@@ -161,9 +161,16 @@ def sync():
       " receipt(s)...[/cyan]"
   )
   try:
-    res = requests.post(
-        f"{SERVER_URL}/api/sync_batch", json={"batch": receipts}
-    ).json()
+    resp = requests.post(
+        f"{SERVER_URL}/api/sync_batch", json={"batch": receipts}, timeout=10
+    )
+    if not resp.ok:
+      console.print(f"[bold red]Sync rejected ({resp.status_code}): {resp.text}[/bold red]")
+      return
+    res = resp.json()
+    if "settled_count" not in res:
+      console.print(f"[bold red]Unexpected sync response: {res}[/bold red]")
+      return
     console.print(
         Panel(
             f"[bold green]Settlement Complete![/bold green]\nTransactions"

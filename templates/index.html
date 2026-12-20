@@ -19,15 +19,15 @@
   <!-- Typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&family=DM+Sans:wght@500;700&family=Red+Hat+Mono:wght@500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&family=DM+Sans:wght@500;700&family=Red+Hat+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@500;700;800&family=Noto+Sans+Telugu:wght@500;700;800&display=swap">
 
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     [hidden], .hidden { display: none !important; }
     
     :root {
-      --fd: "Plus Jakarta Sans", system-ui, sans-serif;
-      --fb: "DM Sans", system-ui, sans-serif;
+      --fd: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Telugu", system-ui, sans-serif;
+      --fb: "DM Sans", "Noto Sans Devanagari", "Noto Sans Telugu", system-ui, sans-serif;
       --fm: "Red Hat Mono", ui-monospace, monospace;
       --bg: #f3f5fb;
       --cd: rgba(255, 255, 255, 0.82);
@@ -241,6 +241,25 @@
       background: var(--ac);
       color: var(--ab);
       box-shadow: 0 4px 12px -2px var(--ac);
+    }
+
+    .lang-switch-row {
+      border-top: 1px solid var(--ln);
+      padding-top: 12px;
+      margin-bottom: 14px;
+    }
+    .lang-switch-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--mu);
+    }
+    .lang-switch-row .seg button {
+      font-size: 13px;
+      padding: 8px 6px;
     }
 
     label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--mu); }
@@ -532,9 +551,9 @@
   <!-- Top Header Bar -->
   <header>
     <div class="brand">Air<span>UPI</span> <small>ZERO-RF</small></div>
-    <button class="pill" id="netPill">● <span class="net-text">Online</span></button>
-    <button class="user-pill-btn" id="userPill">👤 <span id="topUserName">Sign In</span></button>
-    <button class="pill" id="themePill" aria-label="Toggle Theme">◐</button>
+    <button class="pill" id="netPill">● <span class="net-text" data-i18n="net.online">Online</span></button>
+    <button class="user-pill-btn" id="userPill">👤 <span id="topUserName" data-i18n="auth.signIn">Sign In</span></button>
+    <button class="pill" id="themePill" aria-label="Toggle Theme" data-i18n-aria="header.toggleTheme">◐</button>
   </header>
 
   <!-- Reusable Dynamic Alert Banner -->
@@ -549,60 +568,70 @@
     <section class="v" id="v-home">
       <!-- Signed-out landing card (displayed when guest / signed out) -->
       <div id="signedOutLandingCard" class="cd hidden" style="text-align: center; padding: 18px 14px; margin-bottom: 12px; border: 1px dashed var(--ac); background: rgba(99, 102, 241, 0.05);">
-        <h3 style="margin-bottom: 6px; font-size: 16px;">Welcome to Air-UPI</h3>
-        <p style="color: var(--mu); font-size: 12.5px; margin-bottom: 14px; line-height: 1.4;">Zero-RF simulated offline UPI payments with cryptographic Ed25519 signatures. Sign in or create an account to begin transacting.</p>
+        <h3 style="margin-bottom: 6px; font-size: 16px;" data-i18n="landing.title">Welcome to Air-UPI</h3>
+        <p style="color: var(--mu); font-size: 12.5px; margin-bottom: 14px; line-height: 1.4;" data-i18n="landing.desc">Zero-RF simulated offline UPI payments with cryptographic Ed25519 signatures. Sign in or create an account to begin transacting.</p>
         <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
-          <button type="button" class="btn btn-sm" id="landingSignInBtn" style="padding: 8px 18px;">Sign In</button>
-          <button type="button" class="btn-sub btn-sm" id="landingRegisterBtn" style="padding: 8px 18px;">Create Account</button>
+          <button type="button" class="btn btn-sm" id="landingSignInBtn" style="padding: 8px 18px;" data-i18n="auth.signIn">Sign In</button>
+          <button type="button" class="btn-sub btn-sm" id="landingRegisterBtn" style="padding: 8px 18px;" data-i18n="auth.createAccount">Create Account</button>
         </div>
       </div>
 
       <div class="cd hero">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap;">
           <div style="min-width: 0; flex: 1;">
-            <small id="walletRoleLabel" style="word-break: break-word;">SIMULATED WALLET · ZERO-RF OPTICAL</small>
+            <small id="walletRoleLabel" style="word-break: break-word;" data-i18n="home.walletLabel">SIMULATED WALLET · ZERO-RF OPTICAL</small>
             <h1 class="bal mono" id="heroBalance" style="word-break: break-all;">₹0</h1>
           </div>
-          <button class="btn-hero" id="btnToggleBalance" type="button" style="flex-shrink: 0;">Hide / Show</button>
+          <button class="btn-hero" id="btnToggleBalance" type="button" style="flex-shrink: 0;" data-i18n="home.hideShow">Hide / Show</button>
         </div>
         <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;">
-          <span class="badge mono" id="heroVpa" style="word-break: break-all; max-width: 100%;">Not signed in</span>
+          <span class="badge mono" id="heroVpa" style="word-break: break-all; max-width: 100%;" data-i18n="auth.notSignedIn">Not signed in</span>
           <span class="badge mono" id="heroDeviceId">DEV-INIT</span>
         </div>
+
+        <div id="riskFlagBanner" class="banner-alert mono hidden" style="margin-top: 10px; background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger);"></div>
+
+        <form id="pinBalanceForm" class="hidden" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ln); display: flex; flex-direction: column; gap: 8px;" novalidate>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <input id="pinBalInput" type="password" inputmode="numeric" maxlength="6" placeholder="4-6 digit UPI PIN" class="mono" style="flex: 1; min-width: 140px;" autocomplete="off">
+            <button type="submit" class="btn" style="padding: 10px 14px;" data-i18n="home.viewBalance">View Balance</button>
+          </div>
+          <small id="pinBalanceResult" class="mono" style="color: var(--mu);"></small>
+        </form>
       </div>
 
       <!-- Working Balance Breakdown -->
       <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;">
         <div class="cd" style="padding: 10px 4px; text-align: center; min-width: 0;">
-          <small style="color: var(--mu); font-size: 9.5px; display: block; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">AVAILABLE</small>
+          <small style="color: var(--mu); font-size: 9.5px; display: block; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" data-i18n="home.available">AVAILABLE</small>
           <b class="mono" id="statAvailableBal" style="color: var(--ok); font-size: 13px; display: block; overflow: hidden; text-overflow: ellipsis;">₹0</b>
         </div>
         <div class="cd" style="padding: 10px 4px; text-align: center; min-width: 0;">
-          <small style="color: var(--mu); font-size: 9.5px; display: block; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">PENDING OUT</small>
+          <small style="color: var(--mu); font-size: 9.5px; display: block; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" data-i18n="home.pendingOut">PENDING OUT</small>
           <b class="mono" id="statPendingOut" style="color: var(--warn); font-size: 13px; display: block; overflow: hidden; text-overflow: ellipsis;">₹0</b>
         </div>
         <div class="cd" style="padding: 10px 4px; text-align: center; min-width: 0;">
-          <small style="color: var(--mu); font-size: 9.5px; display: block; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">PENDING IN</small>
+          <small style="color: var(--mu); font-size: 9.5px; display: block; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" data-i18n="home.pendingIn">PENDING IN</small>
           <b class="mono" id="statPendingIn" style="color: var(--ac); font-size: 13px; display: block; overflow: hidden; text-overflow: ellipsis;">₹0</b>
         </div>
       </div>
 
       <!-- Quick Action Shortcuts -->
       <div class="qa">
-        <button type="button" data-go="send"><i>➤</i>Send</button>
-        <button type="button" data-go="receive"><i>📥</i>Receive</button>
-        <button type="button" data-go="scan"><i>📷</i>Scan QR</button>
-        <button type="button" data-go="hist"><i>≡</i>History</button>
+        <button type="button" data-go="send"><i>➤</i><span data-i18n="qa.send">Send</span></button>
+        <button type="button" data-go="receive"><i>📥</i><span data-i18n="qa.receive">Receive</span></button>
+        <button type="button" data-go="scan"><i>📷</i><span data-i18n="qa.scan">Scan QR</span></button>
+        <button type="button" data-go="hist"><i>≡</i><span data-i18n="qa.history">History</span></button>
       </div>
 
       <!-- Recent Activity -->
       <div class="cd">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-          <h2>Recent Activity</h2>
-          <button type="button" id="btnViewAllHist" style="color: var(--ac); font-size: 13px; font-weight: 700;">View All →</button>
+          <h2 data-i18n="home.recentActivity">Recent Activity</h2>
+          <button type="button" id="btnViewAllHist" style="color: var(--ac); font-size: 13px; font-weight: 700;" data-i18n="home.viewAll">View All →</button>
         </div>
         <ul id="homeTxList">
-          <li><small>No transactions recorded yet</small></li>
+          <li><small data-i18n="tx.none">No transactions recorded yet</small></li>
         </ul>
       </div>
     </section>
@@ -611,18 +640,34 @@
     <!-- VIEW: SEND MONEY (MINT OFFLINE VOUCHER) -->
     <!-- ================================================================= -->
     <section class="v hidden" id="v-send">
-      <h2>Send Money</h2>
+      <h2 data-i18n="send.title">Send Money</h2>
 
       <div id="sendPendingLockBanner" class="cd hidden" style="border: 1px solid var(--warn); background: rgba(245, 158, 11, 0.12); margin-bottom: 12px;">
-        <div style="font-weight: 800; color: var(--warn); font-size: 13px; margin-bottom: 4px;">🔒 SINGLE-PENDING-PAYMENT LOCK ACTIVE</div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px;">
+          <div style="font-weight: 800; color: var(--warn); font-size: 13px;" data-i18n="send.lockTitle">🔒 SINGLE-PENDING-PAYMENT LOCK ACTIVE</div>
+          <span id="qrExpiryCountdown" class="pill btn-sm mono" style="color: var(--warn); border-color: var(--warn);">--:--</span>
+        </div>
         <p id="sendPendingLockDetails" class="mono" style="font-size: 11.5px; color: var(--tx); line-height: 1.45;"></p>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+          <button type="button" class="btn-sub" id="btnScanReceiptQr" style="flex: 1; color: var(--ok); border-color: var(--ok);">📷 Scan Receipt QR</button>
+          <button type="button" class="btn-sub hidden" id="btnCancelReservation" style="flex: 1; color: var(--danger); border-color: var(--danger);">✕ Cancel Reservation</button>
+        </div>
+      </div>
+
+      <div id="signingKeyStatusBanner" class="cd hidden" style="border: 1px solid var(--warn); background: rgba(245, 158, 11, 0.08); margin-bottom: 12px;">
+        <div id="signingKeyStatusTitle" style="font-weight: 800; font-size: 13px; margin-bottom: 4px;">Signing Key Status</div>
+        <p id="signingKeyStatusDetails" class="mono" style="font-size: 11.5px; color: var(--tx); line-height: 1.45;"></p>
+        <div id="retryEnrollWrap" class="hidden" style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">
+          <input id="enrollKeyPassword" type="password" placeholder="Enter account password to enroll key" class="mono" autocomplete="off">
+          <button type="button" class="btn-sub" id="btnRetryEnrollKey" style="width: 100%; color: var(--ac); border-color: var(--ac);">Enroll Device Key</button>
+        </div>
       </div>
 
       <div class="cd">
         <form id="sendForm" novalidate>
           <!-- Dynamic Recipient Pills -->
           <div style="margin-bottom: 12px;">
-            <small style="display: block; margin-bottom: 6px; color: var(--mu);">Registered Recipients:</small>
+            <small style="display: block; margin-bottom: 6px; color: var(--mu);" data-i18n="send.recipients">Registered Recipients:</small>
             <div id="recipientPillContainer" style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch;">
               <button type="button" class="pill btn-sm" data-vpa="merchant@airupi">🏪 Merchant</button>
               <button type="button" class="pill btn-sm" data-vpa="receiver@airupi">📥 Receiver</button>
@@ -631,17 +676,22 @@
           </div>
 
           <label>
-            <span id="recipientLabel">Payee VPA</span>
-            <input id="sendRecipient" placeholder="merchant@airupi" value="merchant@airupi" class="mono">
+            <span id="recipientLabel" data-i18n="send.payeeVpa">Payee VPA</span>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <input id="sendRecipient" placeholder="merchant@airupi" value="merchant@airupi" class="mono" style="flex: 1; min-width: 170px;">
+              <button type="button" class="btn-sub" id="btnVerifyMerchant" style="flex-shrink: 0;">Verify</button>
+            </div>
           </label>
+          <div id="verifiedMerchantCard" class="hidden mono" style="margin-top: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--ok); background: rgba(52, 211, 153, 0.08); font-size: 11.5px; color: var(--ok);"></div>
 
           <label style="margin-top: 10px;">
             <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px;">
-              <span>Amount (INR whole rupees)</span>
+              <span data-i18n="send.amountLabel">Amount (INR whole rupees)</span>
               <span id="sendAvailableNotice" class="mono" style="color: var(--ok); font-size: 11px;">Available: ₹0</span>
             </div>
             <input id="sendAmount" type="number" min="1" max="1000000" value="150" class="mono" style="font-size: 24px; font-weight: 800; font-family: var(--fd);">
           </label>
+          <small id="sendLimitsNotice" class="mono" style="display: block; margin-top: 4px; color: var(--mu); font-size: 11px;"></small>
 
           <div style="display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap;">
             <button type="button" class="pill btn-sm" data-amt-delta="100">+₹100</button>
@@ -650,23 +700,33 @@
           </div>
 
           <label style="margin-top: 10px;">
-            Note (Optional)
-            <input id="sendNote" placeholder="Canteen / Tea / Lunch">
+            <span data-i18n="send.noteLabel">Note (Optional)</span>
+            <input id="sendNote" placeholder="Canteen / Tea / Lunch" data-i18n-placeholder="send.notePlaceholder">
           </label>
 
           <label style="margin-top: 10px;">
-            Signing Password (Account Password)
-            <input id="sendPin" type="password" placeholder="Enter your account password" class="mono">
+            <span>UPI PIN (4–6 digits)</span>
+            <input id="sendUpiPin" type="password" inputmode="numeric" maxlength="6" placeholder="Demo PIN: 1234" class="mono" autocomplete="off">
           </label>
 
-          <button class="btn" type="submit" id="btnMintVoucher" style="margin-top: 14px; width: 100%; white-space: normal; text-align: center; line-height: 1.3;">GENERATE SIGNED PAYMENT QR</button>
+          <div id="sendKeyPasswordWrap" class="hidden" style="margin-top: 10px;">
+            <label>
+              <span data-i18n="send.passwordLabel">Signing Password (Account Password)</span>
+              <input id="sendKeyPassword" type="password" placeholder="Enter your account password" data-i18n-placeholder="send.passwordPlaceholder" class="mono" autocomplete="off">
+            </label>
+          </div>
+
+          <div id="sendReviewSummary" class="mono" style="margin-top: 10px; font-size: 11px; color: var(--mu);"></div>
+
+          <button class="btn" type="submit" id="btnMintVoucher" style="margin-top: 14px; width: 100%; white-space: normal; text-align: center; line-height: 1.3;" data-i18n="send.generateBtn">GENERATE SIGNED PAYMENT QR</button>
         </form>
 
         <p id="sendResultMsg" class="mono" style="font-size: 12px; margin-top: 10px; min-height: 1.5em; color: var(--mu);"></p>
         
         <!-- QR Display Canvas Container -->
         <div id="voucherQrContainer" class="hidden" style="text-align: center; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--ln);">
-          <small style="font-weight: 700; color: var(--ok); display: block; margin-bottom: 10px;">✓ SIGNED ED25519 VOUCHER READY FOR SCAN</small>
+          <small style="font-weight: 700; color: var(--ok); display: block; margin-bottom: 6px;" data-i18n="send.qrReady">✓ SIGNED ED25519 VOUCHER READY FOR SCAN</small>
+          <span id="voucherExpiryBadge" class="pill btn-sm mono" style="display: inline-flex; margin-bottom: 10px; color: var(--warn); border-color: var(--warn);">--:--</span>
           <div style="display: flex; justify-content: center; align-items: center; width: 100%;">
             <div id="qrcode-display" style="display: inline-flex; justify-content: center; align-items: center; background: #ffffff; padding: 14px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.25); max-width: 100%; overflow: hidden;"></div>
           </div>
@@ -679,23 +739,23 @@
     <!-- VIEW: RECEIVE MONEY -->
     <!-- ================================================================= -->
     <section class="v hidden" id="v-receive">
-      <h2>Receive Money</h2>
+      <h2 data-i18n="receive.title">Receive Money</h2>
       <div class="cd" style="text-align: center;">
-        <small style="display: block; margin-bottom: 10px; color: var(--mu);">Show this optical QR code to sender</small>
+        <small style="display: block; margin-bottom: 10px; color: var(--mu);" data-i18n="receive.subtitle">Show this optical QR code to sender</small>
         <div style="display: flex; justify-content: center; align-items: center; width: 100%;">
           <div id="staticReceiveQr" style="display: inline-flex; justify-content: center; align-items: center; background: #ffffff; padding: 14px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.25); max-width: 100%; overflow: hidden;"></div>
         </div>
         <b style="display: block; margin-top: 12px; font-size: 16px;" id="staticQrVpa">sender@airupi</b>
         <small class="mono" id="staticQrPubPreview" style="color: var(--mu); display: block; margin-bottom: 14px;"></small>
         
-        <button class="btn" id="btnReceiveOpenScan" type="button" style="width: 100%;">📷 Open Camera Scanner to Accept Voucher</button>
+        <button class="btn" id="btnReceiveOpenScan" type="button" style="width: 100%;" data-i18n="receive.openScan">📷 Open Camera Scanner to Accept Voucher</button>
       </div>
 
       <!-- Incoming Payments Summary -->
       <div class="cd">
-        <h2>Incoming Payments</h2>
+        <h2 data-i18n="receive.incoming">Incoming Payments</h2>
         <ul id="receiveIncomingList">
-          <li><small>No incoming vouchers recorded yet</small></li>
+          <li><small data-i18n="receive.none">No incoming vouchers recorded yet</small></li>
         </ul>
       </div>
     </section>
@@ -704,7 +764,7 @@
     <!-- VIEW: OPTICAL SCANNER (POS) -->
     <!-- ================================================================= -->
     <section class="v hidden" id="v-scan">
-      <h2>Air-Gap Optical Scanner</h2>
+      <h2 data-i18n="scan.title">Air-Gap Optical Scanner</h2>
       
       <div id="qrScanTab" class="cd" style="text-align: center;">
         <div class="scan-box">
@@ -715,17 +775,17 @@
         </div>
 
         <div style="display: flex; justify-content: space-between; align-items: center; margin: 12px 4px 14px;" class="mono">
-          <small>OPTICAL SENSOR</small>
-          <small id="camStatus" style="font-weight: 700; color: var(--mu);">STANDBY</small>
+          <small data-i18n="scan.sensor">OPTICAL SENSOR</small>
+          <small id="camStatus" style="font-weight: 700; color: var(--mu);" data-i18n="scan.standby">STANDBY</small>
         </div>
 
-        <button class="btn" id="btnToggleCam" type="button" style="width: 100%;">START CAMERA SCANNER</button>
+        <button class="btn" id="btnToggleCam" type="button" style="width: 100%;" data-i18n="scan.startCam">START CAMERA SCANNER</button>
 
         <!-- Isolated Testing Tool (Kept for automated Playwright verification) -->
         <details style="margin-top: 14px; text-align: left; background: rgba(0,0,0,0.06); border: 1px dashed var(--ln); border-radius: 12px; padding: 10px 14px;">
-          <summary style="font-size: 11px; font-weight: 700; color: var(--mu); cursor: pointer;">🛠️ Automated Test / Simulation Tool</summary>
-          <p style="font-size: 11px; color: var(--mu); margin: 6px 0 10px;">For automated test runners without physical cameras:</p>
-          <button class="btn-sub" id="btnSimulateScan" type="button" style="width: 100%;">⚡ Quick Test Scan (Latest Minted)</button>
+          <summary style="font-size: 11px; font-weight: 700; color: var(--mu); cursor: pointer;" data-i18n="scan.testTitle">🛠️ Automated Test / Simulation Tool</summary>
+          <p style="font-size: 11px; color: var(--mu); margin: 6px 0 10px;" data-i18n="scan.testDesc">For automated test runners without physical cameras:</p>
+          <button class="btn-sub" id="btnSimulateScan" type="button" style="width: 100%;" data-i18n="scan.testBtn">⚡ Quick Test Scan (Latest Minted)</button>
         </details>
       </div>
     </section>
@@ -735,20 +795,20 @@
     <!-- ================================================================= -->
     <section class="v hidden" id="v-hist">
       <div style="display: flex; justify-content: space-between; align-items: center;">
-        <h2>Transaction Ledger</h2>
-        <button id="btnResetLocalView" type="button" class="pill btn-sm" style="color: var(--danger);">Reset Local View</button>
+        <h2 data-i18n="hist.title">Transaction Ledger</h2>
+        <button id="btnResetLocalView" type="button" class="pill btn-sm" style="color: var(--danger);" data-i18n="hist.reset">Reset Local View</button>
       </div>
 
       <div class="seg">
-        <button class="on" id="hfAll" type="button">All</button>
-        <button id="hfSent" type="button">Sent (Outgoing)</button>
-        <button id="hfRecv" type="button">Received (Incoming)</button>
-        <button id="hfSettled" type="button">Settled</button>
+        <button class="on" id="hfAll" type="button" data-i18n="hist.all">All</button>
+        <button id="hfSent" type="button" data-i18n="hist.sent">Sent (Outgoing)</button>
+        <button id="hfRecv" type="button" data-i18n="hist.received">Received (Incoming)</button>
+        <button id="hfSettled" type="button" data-i18n="hist.settled">Settled</button>
       </div>
 
       <div class="cd">
         <ul id="fullLedgerList">
-          <li><small>No records present</small></li>
+          <li><small data-i18n="hist.none">No records present</small></li>
         </ul>
       </div>
     </section>
@@ -757,30 +817,57 @@
     <!-- VIEW: USER PROFILE -->
     <!-- ================================================================= -->
     <section class="v hidden" id="v-profile">
-      <h2>My Account Profile</h2>
+      <h2 data-i18n="profile.title">My Account Profile</h2>
       <div class="cd">
         <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 16px;">
           <div style="width: 52px; height: 52px; border-radius: 50%; background: var(--ac); color: var(--ab); display: grid; place-items: center; font-size: 22px; font-weight: 800;" id="profileAvatar">👤</div>
           <div>
-            <h3 id="profileName" style="margin-bottom: 2px;">Guest (Signed Out)</h3>
-            <span class="mono" id="profileVpa" style="color: var(--mu); font-size: 12px;">Not signed in</span>
-            <span class="pill btn-sm" id="profileRole" style="margin-left: 6px;">GUEST</span>
+            <h3 id="profileName" style="margin-bottom: 2px;" data-i18n="profile.guestName">Guest (Signed Out)</h3>
+            <span class="mono" id="profileVpa" style="color: var(--mu); font-size: 12px;" data-i18n="auth.notSignedIn">Not signed in</span>
+            <span class="pill btn-sm" id="profileRole" style="margin-left: 6px;" data-i18n="profile.guestRole">GUEST</span>
           </div>
         </div>
 
-        <div class="mono" style="display: grid; gap: 8px; font-size: 12px; border-top: 1px solid var(--ln); padding-top: 12px; margin-bottom: 16px;">
-          <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Simulated Balance:</span><b style="color: var(--ok);" id="profileBalance">₹0</b></div>
-          <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Device ID:</span><span id="profileDeviceId">DEV-XXXX</span></div>
-          <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Signing Key:</span><span id="profilePubKey" style="font-size: 11px;">—</span></div>
+        <div class="mono" style="display: grid; gap: 8px; font-size: 12px; border-top: 1px solid var(--ln); padding-top: 12px; margin-bottom: 14px;">
+          <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);" data-i18n="profile.balanceLabel">Simulated Balance:</span><b style="color: var(--ok);" id="profileBalance">₹0</b></div>
+          <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);" data-i18n="profile.deviceIdLabel">Device ID:</span><span id="profileDeviceId">DEV-XXXX</span></div>
+          <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);" data-i18n="profile.signingKeyLabel">Signing Key:</span><span id="profilePubKey" style="font-size: 11px;">—</span></div>
+          <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Key Status:</span><span id="profileKeyStatus" style="font-size: 11px;">—</span></div>
+        </div>
+
+        <div id="profilePinCard" class="hidden" style="border-top: 1px solid var(--ln); padding-top: 12px; margin-bottom: 14px;">
+          <div style="font-size: 12px; font-weight: 700; color: var(--mu); margin-bottom: 8px;">🔐 Set / Rotate UPI PIN</div>
+          <div style="display: grid; gap: 8px;">
+            <input id="setPinPassword" type="password" placeholder="Current account password" class="mono" autocomplete="off">
+            <input id="setPinNew" type="password" inputmode="numeric" maxlength="6" placeholder="New 4–6 digit UPI PIN" class="mono" autocomplete="off">
+            <button type="button" class="btn-sub" id="btnSaveUpiPin" style="width: 100%;">Save UPI PIN</button>
+            <small id="setPinMsg" class="mono" style="color: var(--mu);"></small>
+          </div>
+        </div>
+
+        <div class="lang-switch-row" id="profileLangSection">
+          <div class="lang-switch-head">
+            <span data-i18n="profile.languageLabel">🌐 Language</span>
+            <button type="button" class="pill btn-sm" id="btnCycleLanguage" data-i18n="profile.changeLanguageBtn">Change Language</button>
+          </div>
+          <div class="seg" role="group" aria-label="Language" id="languageSwitcher">
+            <button type="button" class="on" data-lang="en">English</button>
+            <button type="button" data-lang="hi">हिन्दी</button>
+            <button type="button" data-lang="te">తెలుగు</button>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+            <button type="button" class="btn-sub" id="btnToggleVoice" style="flex: 1;" data-i18n="profile.voiceOn">🔊 Voice Alerts: ON</button>
+            <button type="button" class="btn-sub" id="btnReplayOnboarding" style="flex: 1;" data-i18n="profile.replayGuide">🧭 Replay Guide</button>
+          </div>
         </div>
 
         <div id="adminAccessBtnWrap" class="hidden" style="margin-bottom: 12px;">
-          <button class="btn-sub" id="btnOpenAdminFromProfile" type="button" style="width: 100%; color: var(--ac); font-weight: 700;">🛡️ Access NPCI Switch Admin Console</button>
+          <button class="btn-sub" id="btnOpenAdminFromProfile" type="button" style="width: 100%; color: var(--ac); font-weight: 700;" data-i18n="profile.adminBtn">🛡️ Access NPCI Switch Admin Console</button>
         </div>
 
         <div style="display: flex; gap: 8px;">
-          <button class="btn-sub" id="profileSignInBtn" type="button" style="flex: 1;">Sign In / Register</button>
-          <button class="btn hidden" id="profileSignOutBtn" type="button" style="flex: 1; background: var(--danger);">Sign Out</button>
+          <button class="btn-sub" id="profileSignInBtn" type="button" style="flex: 1;" data-i18n="auth.signInRegister">Sign In / Register</button>
+          <button class="btn hidden" id="profileSignOutBtn" type="button" style="flex: 1; background: var(--danger);" data-i18n="auth.signOut">Sign Out</button>
         </div>
       </div>
     </section>
@@ -790,65 +877,65 @@
     <!-- ================================================================= -->
     <section class="v hidden" id="v-admin">
       <div style="display: flex; justify-content: space-between; align-items: center;">
-        <h2>Admin Management Switch</h2>
-        <button id="btnAdminRefresh" type="button" class="pill btn-sm">↻ Refresh</button>
+        <h2 data-i18n="admin.title">Admin Management Switch</h2>
+        <button id="btnAdminRefresh" type="button" class="pill btn-sm" data-i18n="admin.refresh">↻ Refresh</button>
       </div>
 
       <!-- Overview Stats -->
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px;">
         <div class="cd" style="padding: 14px;">
-          <small>Users</small>
+          <small data-i18n="admin.users">Users</small>
           <h2 id="adminCountUsers" class="mono">--</h2>
         </div>
         <div class="cd" style="padding: 14px;">
-          <small>Payer Syncs</small>
+          <small data-i18n="admin.payerSyncs">Payer Syncs</small>
           <h2 id="adminCountPayer" class="mono" style="color: var(--ok);">--</h2>
         </div>
         <div class="cd" style="padding: 14px;">
-          <small>Merchant Syncs</small>
+          <small data-i18n="admin.merchantSyncs">Merchant Syncs</small>
           <h2 id="adminCountMerchant" class="mono" style="color: var(--ac);">--</h2>
         </div>
         <div class="cd" style="padding: 14px;">
-          <small>Conflicts</small>
+          <small data-i18n="admin.conflicts">Conflicts</small>
           <h2 id="adminCountConflicts" class="mono" style="color: var(--danger);">--</h2>
         </div>
       </div>
 
       <!-- Seeded Accounts Table -->
       <div class="cd">
-        <h2 style="font-size: 16px; margin-bottom: 10px;">Registered Demo Accounts</h2>
+        <h2 style="font-size: 16px; margin-bottom: 10px;" data-i18n="admin.demoAccounts">Registered Demo Accounts</h2>
         <div class="table-wrap">
           <table id="adminUsersTable">
             <thead>
-              <tr><th>User</th><th>Role</th><th>VPA</th><th>Balance</th><th>Bound Key</th></tr>
+              <tr><th data-i18n="admin.colUser">User</th><th data-i18n="admin.colRole">Role</th><th data-i18n="admin.colVpa">VPA</th><th data-i18n="admin.colBalance">Balance</th><th data-i18n="admin.colBoundKey">Bound Key</th></tr>
             </thead>
-            <tbody><tr><td colspan="5">Loading users...</td></tr></tbody>
+            <tbody><tr><td colspan="5" data-i18n="admin.loadingUsers">Loading users...</td></tr></tbody>
           </table>
         </div>
       </div>
 
       <!-- Reconciliation Ledger -->
       <div class="cd">
-        <h2 style="font-size: 16px; margin-bottom: 10px;">Reconciliation & Double-Spend Status</h2>
+        <h2 style="font-size: 16px; margin-bottom: 10px;" data-i18n="admin.reconTitle">Reconciliation & Double-Spend Status</h2>
         <div class="table-wrap">
           <table id="adminReconTable">
             <thead>
-              <tr><th>Identity (pub:nonce)</th><th>Status</th><th>Payer Observed</th><th>Merchant Observed</th></tr>
+              <tr><th data-i18n="admin.colIdentity">Identity (pub:nonce)</th><th data-i18n="admin.colStatus">Status</th><th data-i18n="admin.colPayerObs">Payer Observed</th><th data-i18n="admin.colMerchantObs">Merchant Observed</th></tr>
             </thead>
-            <tbody><tr><td colspan="4">Loading reconciliation...</td></tr></tbody>
+            <tbody><tr><td colspan="4" data-i18n="admin.loadingRecon">Loading reconciliation...</td></tr></tbody>
           </table>
         </div>
       </div>
 
       <!-- Security Audit Logs -->
       <div class="cd">
-        <h2 style="font-size: 16px; margin-bottom: 10px;">Security Audit Trail</h2>
+        <h2 style="font-size: 16px; margin-bottom: 10px;" data-i18n="admin.auditTitle">Security Audit Trail</h2>
         <div class="table-wrap" style="max-height: 250px; overflow-y: auto;">
           <table id="adminAuditTable">
             <thead>
-              <tr><th>Time</th><th>Action</th><th>User</th><th>Details</th></tr>
+              <tr><th data-i18n="admin.colTime">Time</th><th data-i18n="admin.colAction">Action</th><th data-i18n="admin.colUser">User</th><th data-i18n="admin.colDetails">Details</th></tr>
             </thead>
-            <tbody><tr><td colspan="4">Loading audit logs...</td></tr></tbody>
+            <tbody><tr><td colspan="4" data-i18n="admin.loadingAudit">Loading audit logs...</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -859,13 +946,13 @@
   <!-- FLOATING BOTTOM NAVIGATION -->
   <!-- ================================================================= -->
   <nav id="bottomNav">
-    <button class="on" type="button" data-v="home"><i>⌂</i>Home</button>
-    <button class="fab" type="button" data-v="send"><i>➤</i></button>
-    <button type="button" data-v="receive"><i>📥</i>Receive</button>
-    <button type="button" data-v="scan"><i>📷</i>Scan QR</button>
-    <button type="button" data-v="hist"><i>≡</i>History</button>
-    <button type="button" data-v="profile"><i>👤</i>Profile</button>
-    <button type="button" data-v="admin" id="navAdminBtn" class="hidden"><i>🛡️</i>Admin</button>
+    <button class="on" type="button" data-v="home"><i>⌂</i><span data-i18n="nav.home">Home</span></button>
+    <button class="fab" type="button" data-v="send" data-i18n-aria="qa.send"><i>➤</i></button>
+    <button type="button" data-v="receive"><i>📥</i><span data-i18n="nav.receive">Receive</span></button>
+    <button type="button" data-v="scan"><i>📷</i><span data-i18n="nav.scan">Scan QR</span></button>
+    <button type="button" data-v="hist"><i>≡</i><span data-i18n="nav.history">History</span></button>
+    <button type="button" data-v="profile"><i>👤</i><span data-i18n="nav.profile">Profile</span></button>
+    <button type="button" data-v="admin" id="navAdminBtn" class="hidden"><i>🛡️</i><span data-i18n="nav.admin">Admin</span></button>
   </nav>
 
   <!-- ================================================================= -->
@@ -874,26 +961,26 @@
   <div id="accountModal" class="modal-overlay hidden">
     <div class="modal-card">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-        <h2 id="authModalTitle">Account Authentication</h2>
+        <h2 id="authModalTitle" data-i18n="auth.modalTitle">Account Authentication</h2>
         <button type="button" style="font-size: 18px; color: var(--mu);" id="closeAuthModalBtn">✕</button>
       </div>
 
       <!-- Segment tabs: Sign In / Create Account -->
       <div class="seg" id="authTabSeg" style="margin-bottom: 14px;">
-        <button class="on" type="button" id="authTabBtnLogin">Sign In</button>
-        <button type="button" id="authTabBtnRegister">Create Account</button>
+        <button class="on" type="button" id="authTabBtnLogin" data-i18n="auth.signIn">Sign In</button>
+        <button type="button" id="authTabBtnRegister" data-i18n="auth.createAccount">Create Account</button>
       </div>
 
       <!-- Form 1: Sign In -->
       <div id="authFormLogin">
         <form id="loginFormElement">
-          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Username or VPA</label>
-          <input id="loginUsername" placeholder="e.g. sender or sender@airupi" required class="mono" style="margin-bottom: 10px;">
+          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;" data-i18n="auth.usernameOrVpa">Username or VPA</label>
+          <input id="loginUsername" placeholder="e.g. sender or sender@airupi" data-i18n-placeholder="auth.usernamePlaceholder" required class="mono" style="margin-bottom: 10px;">
           
-          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Password</label>
-          <input id="loginPassword" type="password" placeholder="Enter password" required class="mono" style="margin-bottom: 12px;">
+          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;" data-i18n="auth.password">Password</label>
+          <input id="loginPassword" type="password" placeholder="Enter password" data-i18n-placeholder="auth.passwordPlaceholder" required class="mono" style="margin-bottom: 12px;">
           
-          <button class="btn" type="submit" style="width: 100%;">Sign In</button>
+          <button class="btn" type="submit" style="width: 100%;" data-i18n="auth.signIn">Sign In</button>
         </form>
         <p id="loginErrorMsg" class="mono" style="color: var(--danger); font-size: 11px; margin-top: 8px; min-height: 1.2em;"></p>
       </div>
@@ -901,17 +988,20 @@
       <!-- Form 2: Register -->
       <div id="authFormRegister" class="hidden">
         <form id="registerFormElement">
-          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Full Name</label>
-          <input id="regName" placeholder="e.g. Maya Iyer" required style="margin-bottom: 10px;">
+          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;" data-i18n="auth.fullName">Full Name</label>
+          <input id="regName" placeholder="e.g. Maya Iyer" data-i18n-placeholder="auth.fullNamePlaceholder" required style="margin-bottom: 10px;">
 
-          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Username</label>
-          <input id="regUsername" placeholder="e.g. maya" required class="mono" style="margin-bottom: 10px;">
+          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;" data-i18n="auth.username">Username</label>
+          <input id="regUsername" placeholder="e.g. maya" data-i18n-placeholder="auth.regUsernamePlaceholder" required class="mono" style="margin-bottom: 10px;">
           <small class="mono" style="color: var(--mu); display: block; margin-top: -6px; margin-bottom: 10px;" id="regVpaPreview">VPA: maya@airupi</small>
 
-          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">Password (min 6 characters)</label>
-          <input id="regPassword" type="password" placeholder="Choose a password" required minlength="6" class="mono" style="margin-bottom: 12px;">
+          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;" data-i18n="auth.regPasswordLabel">Password (min 6 characters)</label>
+          <input id="regPassword" type="password" placeholder="Choose a password" data-i18n-placeholder="auth.regPasswordPlaceholder" required minlength="6" class="mono" style="margin-bottom: 10px;">
 
-          <button class="btn" type="submit" style="width: 100%;">Create Account (₹10,000 Demo Balance)</button>
+          <label style="font-size: 11px; color: var(--mu); margin-bottom: 4px; display: block;">UPI PIN (4–6 digits, optional)</label>
+          <input id="regUpiPin" type="password" inputmode="numeric" maxlength="6" placeholder="e.g. 1234" class="mono" style="margin-bottom: 12px;" autocomplete="off">
+
+          <button class="btn" type="submit" style="width: 100%;" data-i18n="auth.createAccountDemo">Create Account (₹10,000 Demo Balance)</button>
         </form>
         <p id="regErrorMsg" class="mono" style="color: var(--danger); font-size: 11px; margin-top: 8px; min-height: 1.2em;"></p>
       </div>
@@ -924,18 +1014,52 @@
   <div id="successModal" class="modal-overlay hidden">
     <div class="modal-card" style="text-align: center;">
       <div style="font-size: 42px; color: var(--ok); margin-bottom: 6px;">✓</div>
-      <h2 style="color: var(--ok); font-size: 20px; margin-bottom: 4px;">PAYMENT VERIFIED OFFLINE</h2>
-      <p style="font-size: 12px; color: var(--mu); margin-bottom: 16px;">Payment verified offline — awaiting reconciliation.</p>
+      <h2 style="color: var(--ok); font-size: 20px; margin-bottom: 4px;" data-i18n="success.title">PAYMENT VERIFIED OFFLINE</h2>
+      <p style="font-size: 12px; color: var(--mu); margin-bottom: 16px;" data-i18n="success.subtitle">Payment verified offline — awaiting reconciliation.</p>
 
       <div class="cd mono" style="text-align: left; margin-bottom: 18px; font-size: 12px; display: grid; gap: 6px;">
-        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Amount:</span><b style="color: var(--tx);">₹<span id="modalAmount">0</span></b></div>
-        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Payer:</span><span id="modalPayer" style="color: var(--tx);">--</span></div>
-        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Nonce:</span><span id="modalNonce" style="color: var(--ac);">--</span></div>
-        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Time:</span><span id="modalTime" style="color: var(--mu);">--</span></div>
-        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);">Verification:</span><span style="color: var(--ok); font-weight: 700;">ED25519 MATCH ✓</span></div>
+        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);" data-i18n="success.amount">Amount:</span><b style="color: var(--tx);">₹<span id="modalAmount">0</span></b></div>
+        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);" data-i18n="success.payer">Payer:</span><span id="modalPayer" style="color: var(--tx);">--</span></div>
+        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);" data-i18n="success.nonce">Nonce:</span><span id="modalNonce" style="color: var(--ac);">--</span></div>
+        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);" data-i18n="success.time">Time:</span><span id="modalTime" style="color: var(--mu);">--</span></div>
+        <div style="display: flex; justify-content: space-between;"><span style="color: var(--mu);" data-i18n="success.verification">Verification:</span><span style="color: var(--ok); font-weight: 700;" data-i18n="success.match">ED25519 MATCH ✓</span></div>
       </div>
 
-      <button id="modalNextBtn" type="button" class="btn" style="width: 100%;">SCAN NEXT</button>
+      <div id="merchantReceiptQrWrap" class="hidden" style="margin-bottom: 14px; padding-top: 10px; border-top: 1px solid var(--ln);">
+        <small style="display: block; margin-bottom: 8px; font-weight: 700; color: var(--ok);">Show this Signed Receipt QR to Payer</small>
+        <div style="display: flex; justify-content: center;">
+          <div id="merchantReceiptQr" style="display: inline-flex; justify-content: center; background: #ffffff; padding: 12px; border-radius: 14px;"></div>
+        </div>
+      </div>
+
+      <div id="receiptUnlockWrap" class="hidden" style="margin-bottom: 14px; padding-top: 10px; border-top: 1px solid var(--ln); text-align: left;">
+        <small style="display: block; margin-bottom: 6px; color: var(--warn); font-weight: 700;">Unlock key to sign Merchant Receipt QR:</small>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          <input id="receiptUnlockPwd" type="password" placeholder="Account password" class="mono" style="flex: 1; min-width: 140px;" autocomplete="off">
+          <button type="button" class="btn-sub" id="btnUnlockSignReceipt" style="color: var(--ok); border-color: var(--ok);">Sign Receipt</button>
+        </div>
+        <small id="receiptUnlockMsg" class="mono" style="display: block; margin-top: 6px; color: var(--mu);"></small>
+      </div>
+
+      <button id="modalNextBtn" type="button" class="btn" style="width: 100%;" data-i18n="success.scanNext">SCAN NEXT</button>
+    </div>
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- MODAL: FIRST-RUN ONBOARDING GUIDE (4 STEPS, REPLAYABLE) -->
+  <!-- ================================================================= -->
+  <div id="onboardingModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
+    <div class="modal-card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <span class="pill btn-sm mono" id="onboardStepBadge">1 / 4</span>
+        <button type="button" class="pill btn-sm" id="onboardSkipBtn" data-i18n="onboard.skip">Skip</button>
+      </div>
+      <h2 id="onboardTitle" style="font-size: 18px; margin-bottom: 8px;">Welcome to Air-UPI</h2>
+      <p id="onboardBody" style="color: var(--mu); font-size: 13px; line-height: 1.5; margin-bottom: 18px;">Offline QR payments using cryptographic signatures.</p>
+      <div style="display: flex; gap: 8px;">
+        <button type="button" class="btn-sub" id="onboardBackBtn" style="flex: 1;" data-i18n="onboard.back">Back</button>
+        <button type="button" class="btn" id="onboardNextBtn" style="flex: 2;" data-i18n="onboard.next">Next →</button>
+      </div>
     </div>
   </div>
 

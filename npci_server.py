@@ -81,10 +81,12 @@ def sync_batch(req: SyncBatchReq):
 @app.get("/api/accounts")
 def list_accounts():
   conn = sqlite3.connect("bank.db")
-  c = conn.cursor()
-  c.execute("SELECT vpa, balance, escrow_locked FROM accounts")
-  rows = c.fetchall()
-  conn.close()
+  try:
+    c = conn.cursor()
+    c.execute("SELECT vpa, balance, escrow_locked FROM accounts")
+    rows = c.fetchall()
+  finally:
+    conn.close()
   return [
       {"vpa": r[0], "balance": r[1], "escrow_locked": r[2]} for r in rows
   ]

@@ -20,6 +20,679 @@
   const OFFLINE_SPENDING_LIMIT_DEFAULT = 10000;
   const IDB_NAME = 'airupi_secure_store';
   const IDB_VERSION = 2;
+  const LANG_ORDER = Object.freeze(['en', 'hi', 'te']);
+  const I18N = Object.freeze({
+    en: {
+      'net.online': 'Online',
+      'net.offline': 'Offline',
+      'header.toggleTheme': 'Toggle Theme',
+      'nav.home': 'Home',
+      'nav.receive': 'Receive',
+      'nav.scan': 'Scan QR',
+      'nav.history': 'History',
+      'nav.profile': 'Profile',
+      'nav.admin': 'Admin',
+      'landing.title': 'Welcome to Air-UPI',
+      'landing.desc': 'Zero-RF simulated offline UPI payments with cryptographic Ed25519 signatures. Sign in or create an account to begin transacting.',
+      'home.walletLabel': 'SIMULATED WALLET · ZERO-RF OPTICAL',
+      'home.roleWalletLabel': '{role} WALLET · ZERO-RF OPTICAL',
+      'home.balanceHidden': 'Balance Hidden',
+      'home.hideShow': 'Hide / Show',
+      'home.viewBalance': 'View Balance',
+      'home.hideBalance': 'Hide Balance',
+      'home.available': 'AVAILABLE',
+      'home.pendingOut': 'PENDING OUT',
+      'home.pendingIn': 'PENDING IN',
+      'home.recentActivity': 'Recent Activity',
+      'home.viewAll': 'View All →',
+      'home.availableValue': 'Available: {val}',
+      'home.enterPinPrompt': 'Enter your 4–6 digit UPI PIN to view your balance.',
+      'home.signInActivity': 'Please sign in to view your recent activity.',
+      'home.signInLedger': 'Please sign in to view your transaction ledger.',
+      'qa.send': 'Send',
+      'qa.receive': 'Receive',
+      'qa.scan': 'Scan QR',
+      'qa.history': 'History',
+      'tx.none': 'No transactions recorded yet',
+      'tx.to': 'To {payee}',
+      'tx.from': 'From {payer}',
+      'tx.nonceMeta': 'Nonce #{nonce} · {time}',
+      'tx.showReceiptQr': 'Show Receipt QR',
+      'tx.signReceiptQr': 'Sign Receipt QR',
+      'tx.scanVoucherQr': 'Scan Voucher QR',
+      'tx.status.conflict': 'Rejected — Conflict ⚠',
+      'tx.status.expired': 'Expired ⏱',
+      'tx.status.cancelled': 'Cancelled ✕',
+      'tx.status.insufficient': 'Rejected — Insufficient Funds ✕',
+      'tx.status.rejected': 'Rejected ✕',
+      'tx.status.superseded': 'Rejected (Superseded) ✕',
+      'tx.status.settled': 'Bank Settled ✓',
+      'tx.status.awaitingBank': 'Uploaded — Awaiting Bank ⏳',
+      'tx.status.offlinePending': 'Offline — Pending ⏳',
+      'send.title': 'Send Money',
+      'send.lockTitle': '🔒 SINGLE-PENDING-PAYMENT LOCK ACTIVE',
+      'send.lockDetails': 'Payment of ₹{amount} to {payee} (Nonce #{nonce}, {state}) is reserved. Generating a new QR is locked (even across reloads or QR expiry) until server SETTLED/REJECTED/EXPIRED confirmation.',
+      'send.receiptVerifiedState': 'Receipt Verified — Pending Bank Settlement',
+      'send.recipients': 'Registered Recipients:',
+      'send.payeeVpa': 'Payee VPA',
+      'send.amountLabel': 'Amount (INR whole rupees)',
+      'send.noteLabel': 'Note (Optional)',
+      'send.notePlaceholder': 'Canteen / Tea / Lunch',
+      'send.passwordLabel': 'Signing Password (Account Password)',
+      'send.passwordPlaceholder': 'Enter your account password',
+      'send.generateBtn': 'GENERATE SIGNED PAYMENT QR',
+      'send.qrReady': '✓ SIGNED ED25519 VOUCHER READY FOR SCAN',
+      'send.limitsNotice': 'Offline cap: ₹{cap}/voucher · 24h limit: ₹{lim}',
+      'receive.title': 'Receive Money',
+      'receive.subtitle': 'Show this optical QR code to sender',
+      'receive.openScan': '📷 Open Camera Scanner to Accept Voucher',
+      'receive.incoming': 'Incoming Payments',
+      'receive.none': 'No incoming vouchers recorded yet',
+      'receive.signInPrompt': 'Sign in to generate your personal Receive QR',
+      'scan.title': 'Air-Gap Optical Scanner',
+      'scan.sensor': 'OPTICAL SENSOR',
+      'scan.standby': 'STANDBY',
+      'scan.scanning': 'SCANNING...',
+      'scan.unavailable': 'UNAVAILABLE',
+      'scan.startCam': 'START CAMERA SCANNER',
+      'scan.stopCam': 'STOP CAMERA SCANNER',
+      'scan.camError': 'Camera access denied or unavailable on this device.',
+      'scan.testTitle': '🛠️ Automated Test / Simulation Tool',
+      'scan.testDesc': 'For automated test runners without physical cameras:',
+      'scan.testBtn': '⚡ Quick Test Scan (Latest Minted)',
+      'hist.title': 'Transaction Ledger',
+      'hist.reset': 'Reset Local View',
+      'hist.all': 'All',
+      'hist.sent': 'Sent (Outgoing)',
+      'hist.received': 'Received (Incoming)',
+      'hist.settled': 'Settled',
+      'hist.none': 'No records present',
+      'hist.noMatch': 'No records matching filter',
+      'profile.title': 'My Account Profile',
+      'profile.guestName': 'Guest (Signed Out)',
+      'profile.guestRole': 'GUEST',
+      'profile.balanceLabel': 'Simulated Balance:',
+      'profile.deviceIdLabel': 'Device ID:',
+      'profile.signingKeyLabel': 'Signing Key:',
+      'profile.languageLabel': '🌐 Language',
+      'profile.changeLanguageBtn': 'Change Language',
+      'profile.adminBtn': '🛡️ Access NPCI Switch Admin Console',
+      'profile.langChanged': 'Language changed to English',
+      'profile.voiceOn': '🔊 Voice Alerts: ON',
+      'profile.voiceOff': '🔇 Voice Alerts: OFF',
+      'profile.replayGuide': '🧭 Replay Guide',
+      'onboard.skip': 'Skip',
+      'onboard.back': 'Back',
+      'onboard.next': 'Next →',
+      'onboard.done': 'Done ✓',
+      'onboard.s1.title': '1. Sign in once online',
+      'onboard.s1.body': 'Sign in or create a demo account while online so your encrypted Ed25519 signing key is stored safely in IndexedDB.',
+      'onboard.s2.title': '2. Pay offline via QR',
+      'onboard.s2.body': 'Even without internet, create a signed v2 payment QR with your UPI PIN. Only one unresolved payment is allowed at a time.',
+      'onboard.s3.title': '3. Verify & share Receipt QR',
+      'onboard.s3.body': 'The merchant verifies the voucher offline and displays a signed receipt QR. Scan it back so either device can settle.',
+      'onboard.s4.title': '4. Auto-sync & voice alerts',
+      'onboard.s4.body': 'When either phone reconnects, Air-UPI settles atomically and updates your ledger. Switch English, Hindi, or Telugu anytime in Profile.',
+      'auth.modalTitle': 'Account Authentication',
+      'auth.signIn': 'Sign In',
+      'auth.createAccount': 'Create Account',
+      'auth.signInRegister': 'Sign In / Register',
+      'auth.switchAccount': 'Switch Account',
+      'auth.signOut': 'Sign Out',
+      'auth.notSignedIn': 'Not signed in',
+      'auth.usernameOrVpa': 'Username or VPA',
+      'auth.usernamePlaceholder': 'e.g. sender or sender@airupi',
+      'auth.password': 'Password',
+      'auth.passwordPlaceholder': 'Enter password',
+      'auth.fullName': 'Full Name',
+      'auth.fullNamePlaceholder': 'e.g. Maya Iyer',
+      'auth.username': 'Username',
+      'auth.regUsernamePlaceholder': 'e.g. maya',
+      'auth.regPasswordLabel': 'Password (min 6 characters)',
+      'auth.regPasswordPlaceholder': 'Choose a password',
+      'auth.createAccountDemo': 'Create Account (₹10,000 Demo Balance)',
+      'success.title': 'PAYMENT VERIFIED OFFLINE',
+      'success.subtitle': 'Payment verified offline — awaiting reconciliation.',
+      'success.amount': 'Amount:',
+      'success.payer': 'Payer:',
+      'success.nonce': 'Nonce:',
+      'success.time': 'Time:',
+      'success.verification': 'Verification:',
+      'success.match': 'ED25519 MATCH ✓',
+      'success.scanNext': 'SCAN NEXT',
+      'admin.title': 'Admin Management Switch',
+      'admin.refresh': '↻ Refresh',
+      'admin.users': 'Users',
+      'admin.payerSyncs': 'Payer Syncs',
+      'admin.merchantSyncs': 'Merchant Syncs',
+      'admin.conflicts': 'Conflicts',
+      'admin.demoAccounts': 'Registered Demo Accounts',
+      'admin.reconTitle': 'Reconciliation & Double-Spend Status',
+      'admin.auditTitle': 'Security Audit Trail',
+      'admin.colUser': 'User',
+      'admin.colRole': 'Role',
+      'admin.colVpa': 'VPA',
+      'admin.colBalance': 'Balance',
+      'admin.colBoundKey': 'Bound Key',
+      'admin.colIdentity': 'Identity (pub:nonce)',
+      'admin.colStatus': 'Status',
+      'admin.colPayerObs': 'Payer Observed',
+      'admin.colMerchantObs': 'Merchant Observed',
+      'admin.colTime': 'Time',
+      'admin.colAction': 'Action',
+      'admin.colDetails': 'Details',
+      'admin.loadingUsers': 'Loading users...',
+      'admin.loadingRecon': 'Loading reconciliation...',
+      'admin.loadingAudit': 'Loading audit logs...',
+      'admin.denied': '🔒 Access Denied: Administrator role required.',
+      'admin.flagged': 'FLAGGED',
+      'admin.observed': '✓ Observed',
+      'admin.system': 'System',
+    },
+    hi: {
+      'net.online': 'ऑनलाइन',
+      'net.offline': 'ऑफ़लाइन',
+      'header.toggleTheme': 'थीम बदलें',
+      'nav.home': 'होम',
+      'nav.receive': 'प्राप्त',
+      'nav.scan': 'QR स्कैन',
+      'nav.history': 'इतिहास',
+      'nav.profile': 'प्रोफ़ाइल',
+      'nav.admin': 'एडमिन',
+      'landing.title': 'Air-UPI में आपका स्वागत है',
+      'landing.desc': 'क्रिप्टोग्राफ़िक Ed25519 हस्ताक्षरों के साथ ज़ीरो-RF सिमुलेटेड ऑफ़लाइन UPI भुगतान। लेन-देन शुरू करने के लिए साइन इन करें या खाता बनाएं।',
+      'home.walletLabel': 'सिमुलेटेड वॉलेट · ज़ीरो-RF ऑप्टिकल',
+      'home.roleWalletLabel': '{role} वॉलेट · ज़ीरो-RF ऑप्टिकल',
+      'home.balanceHidden': 'बैलेंस छिपा है',
+      'home.hideShow': 'छिपाएं / दिखाएं',
+      'home.viewBalance': 'बैलेंस देखें',
+      'home.hideBalance': 'बैलेंस छिपाएं',
+      'home.available': 'उपलब्ध',
+      'home.pendingOut': 'बकाया भुगतान',
+      'home.pendingIn': 'आने वाला शेष',
+      'home.recentActivity': 'हाल की गतिविधि',
+      'home.viewAll': 'सभी देखें →',
+      'home.availableValue': 'उपलब्ध: {val}',
+      'home.enterPinPrompt': 'अपना बैलेंस देखने के लिए 4–6 अंकों का UPI PIN दर्ज करें।',
+      'home.signInActivity': 'अपनी हाल की गतिविधि देखने के लिए कृपया साइन इन करें।',
+      'home.signInLedger': 'अपना लेन-देन खाता देखने के लिए कृपया साइन इन करें।',
+      'qa.send': 'भेजें',
+      'qa.receive': 'प्राप्त करें',
+      'qa.scan': 'QR स्कैन',
+      'qa.history': 'इतिहास',
+      'tx.none': 'अभी तक कोई लेन-देन दर्ज नहीं है',
+      'tx.to': 'भेजा: {payee}',
+      'tx.from': 'प्राप्त: {payer}',
+      'tx.nonceMeta': 'नॉन्स #{nonce} · {time}',
+      'tx.showReceiptQr': 'रसीद QR दिखाएं',
+      'tx.signReceiptQr': 'रसीद QR साइन करें',
+      'tx.scanVoucherQr': 'वाउचर QR स्कैन करें',
+      'tx.status.conflict': 'अस्वीकृत — टकराव ⚠',
+      'tx.status.expired': 'समय समाप्त ⏱',
+      'tx.status.cancelled': 'रद्द ✕',
+      'tx.status.insufficient': 'अस्वीकृत — अपर्याप्त शेष ✕',
+      'tx.status.rejected': 'अस्वीकृत ✕',
+      'tx.status.superseded': 'अस्वीकृत (पुराना) ✕',
+      'tx.status.settled': 'बैंक सेटल्ड ✓',
+      'tx.status.awaitingBank': 'अपलोड — बैंक की प्रतीक्षा ⏳',
+      'tx.status.offlinePending': 'ऑफ़लाइन — लंबित ⏳',
+      'send.title': 'पैसे भेजें',
+      'send.lockTitle': '🔒 सिंगल-पेंडिंग-पेमेंट लॉक सक्रिय',
+      'send.lockDetails': '{payee} को ₹{amount} का भुगतान (नॉन्स #{nonce}, {state}) आरक्षित है। सर्वर से SETTLED/REJECTED/EXPIRED पुष्टि मिलने तक नया QR बनाना लॉक है।',
+      'send.receiptVerifiedState': 'रसीद सत्यापित — बैंक सेटलमेंट लंबित',
+      'send.recipients': 'पंजीकृत प्राप्तकर्ता:',
+      'send.payeeVpa': 'प्राप्तकर्ता VPA',
+      'send.amountLabel': 'राशि (INR पूर्ण रुपये)',
+      'send.noteLabel': 'नोट (वैकल्पिक)',
+      'send.notePlaceholder': 'कैंटीन / चाय / दोपहर का भोजन',
+      'send.passwordLabel': 'साइनिंग पासवर्ड (खाता पासवर्ड)',
+      'send.passwordPlaceholder': 'अपना खाता पासवर्ड दर्ज करें',
+      'send.generateBtn': 'हस्ताक्षरित भुगतान QR बनाएं',
+      'send.qrReady': '✓ हस्ताक्षरित Ed25519 वाउचर स्कैन के लिए तैयार',
+      'send.limitsNotice': 'ऑफ़लाइन सीमा: ₹{cap}/वाउचर · 24 घंटे सीमा: ₹{lim}',
+      'receive.title': 'पैसे प्राप्त करें',
+      'receive.subtitle': 'प्रेषक को यह ऑप्टिकल QR कोड दिखाएं',
+      'receive.openScan': '📷 वाउचर स्वीकारने के लिए कैमरा स्कैनर खोलें',
+      'receive.incoming': 'आने वाले भुगतान',
+      'receive.none': 'अभी तक कोई आने वाला वाउचर दर्ज नहीं है',
+      'receive.signInPrompt': 'अपना व्यक्तिगत Receive QR बनाने के लिए साइन इन करें',
+      'scan.title': 'एयर-गैप ऑप्टिकल स्कैनर',
+      'scan.sensor': 'ऑप्टिकल सेंसर',
+      'scan.standby': 'तैयार (स्टैंडबाय)',
+      'scan.scanning': 'स्कैन हो रहा है...',
+      'scan.unavailable': 'अनुपलब्ध',
+      'scan.startCam': 'कैमरा स्कैनर शुरू करें',
+      'scan.stopCam': 'कैमरा स्कैनर रोकें',
+      'scan.camError': 'इस डिवाइस पर कैमरा एक्सेस अस्वीकृत या अनुपलब्ध है।',
+      'scan.testTitle': '🛠️ ऑटोमेटेड टेस्ट / सिमुलेशन टूल',
+      'scan.testDesc': 'बिना भौतिक कैमरे वाले स्वचालित परीक्षण के लिए:',
+      'scan.testBtn': '⚡ त्वरित टेस्ट स्कैन (नवीनतम मिंटेड)',
+      'hist.title': 'लेन-देन खाता',
+      'hist.reset': 'लोकल व्यू रीसेट करें',
+      'hist.all': 'सभी',
+      'hist.sent': 'भेजे गए',
+      'hist.received': 'प्राप्त',
+      'hist.settled': 'सेटल्ड',
+      'hist.none': 'कोई रिकॉर्ड उपलब्ध नहीं है',
+      'hist.noMatch': 'फ़िल्टर से मेल खाने वाला कोई रिकॉर्ड नहीं',
+      'profile.title': 'मेरी खाता प्रोफ़ाइल',
+      'profile.guestName': 'अतिथि (साइन आउट)',
+      'profile.guestRole': 'अतिथि',
+      'profile.balanceLabel': 'सिमुलेटेड बैलेंस:',
+      'profile.deviceIdLabel': 'डिवाइस ID:',
+      'profile.signingKeyLabel': 'साइनिंग की:',
+      'profile.languageLabel': '🌐 भाषा',
+      'profile.changeLanguageBtn': 'भाषा बदलें',
+      'profile.adminBtn': '🛡️ NPCI स्विच एडमिन कंसोल खोलें',
+      'profile.langChanged': 'भाषा हिन्दी में बदल दी गई',
+      'profile.voiceOn': '🔊 वॉइस अलर्ट: चालू',
+      'profile.voiceOff': '🔇 वॉइस अलर्ट: बंद',
+      'profile.replayGuide': '🧭 गाइड फिर से देखें',
+      'onboard.skip': 'छोड़ें',
+      'onboard.back': 'पीछे',
+      'onboard.next': 'आगे →',
+      'onboard.done': 'पूर्ण ✓',
+      'onboard.s1.title': '1. एक बार ऑनलाइन साइन इन करें',
+      'onboard.s1.body': 'ऑनलाइन रहते हुए साइन इन करें ताकि आपकी एन्क्रिप्टेड Ed25519 साइनिंग की सुरक्षित रूप से IndexedDB में सेव हो जाए।',
+      'onboard.s2.title': '2. QR से ऑफ़लाइन भुगतान करें',
+      'onboard.s2.body': 'इंटरनेट के बिना भी UPI PIN से हस्ताक्षरित v2 भुगतान QR बनाएं। एक समय में केवल एक लंबित भुगतान की अनुमति है।',
+      'onboard.s3.title': '3. सत्यापित करें और रसीद QR दिखाएं',
+      'onboard.s3.body': 'मर्चेंट वाउचर को ऑफ़लाइन सत्यापित करके हस्ताक्षरित रसीद QR दिखाता है। इसे वापस स्कैन करें ताकि कोई भी फोन सेटल कर सके।',
+      'onboard.s4.title': '4. ऑटो-सिंक और वॉइस अलर्ट',
+      'onboard.s4.body': 'दोनों में से कोई भी फोन ऑनलाइन आते ही भुगतान सेटल हो जाता है। प्रोफ़ाइल में कभी भी अंग्रेज़ी, हिन्दी या तेलुगु चुनें।',
+      'auth.modalTitle': 'खाता प्रमाणीकरण',
+      'auth.signIn': 'साइन इन',
+      'auth.createAccount': 'खाता बनाएं',
+      'auth.signInRegister': 'साइन इन / रजिस्टर',
+      'auth.switchAccount': 'खाता बदलें',
+      'auth.signOut': 'साइन आउट',
+      'auth.notSignedIn': 'साइन इन नहीं है',
+      'auth.usernameOrVpa': 'यूज़रनेम या VPA',
+      'auth.usernamePlaceholder': 'जैसे sender या sender@airupi',
+      'auth.password': 'पासवर्ड',
+      'auth.passwordPlaceholder': 'पासवर्ड दर्ज करें',
+      'auth.fullName': 'पूरा नाम',
+      'auth.fullNamePlaceholder': 'जैसे Maya Iyer',
+      'auth.username': 'यूज़रनेम',
+      'auth.regUsernamePlaceholder': 'जैसे maya',
+      'auth.regPasswordLabel': 'पासवर्ड (कम से कम 6 अक्षर)',
+      'auth.regPasswordPlaceholder': 'एक पासवर्ड चुनें',
+      'auth.createAccountDemo': 'खाता बनाएं (₹10,000 डेमो बैलेंस)',
+      'success.title': 'भुगतान ऑफ़लाइन सत्यापित',
+      'success.subtitle': 'भुगतान ऑफ़लाइन सत्यापित — मिलान की प्रतीक्षा है।',
+      'success.amount': 'राशि:',
+      'success.payer': 'भुगतानकर्ता:',
+      'success.nonce': 'नॉन्स:',
+      'success.time': 'समय:',
+      'success.verification': 'सत्यापन:',
+      'success.match': 'ED25519 मैच ✓',
+      'success.scanNext': 'अगला स्कैन करें',
+      'admin.title': 'एडमिन प्रबंधन स्विच',
+      'admin.refresh': '↻ रीफ़्रेश',
+      'admin.users': 'उपयोगकर्ता',
+      'admin.payerSyncs': 'भुगतानकर्ता सिंक',
+      'admin.merchantSyncs': 'मर्चेंट सिंक',
+      'admin.conflicts': 'टकराव',
+      'admin.demoAccounts': 'पंजीकृत डेमो खाते',
+      'admin.reconTitle': 'मिलान और डबल-स्पेंड स्थिति',
+      'admin.auditTitle': 'सुरक्षा ऑडिट ट्रेल',
+      'admin.colUser': 'उपयोगकर्ता',
+      'admin.colRole': 'भूमिका',
+      'admin.colVpa': 'VPA',
+      'admin.colBalance': 'बैलेंस',
+      'admin.colBoundKey': 'बाउंड की',
+      'admin.colIdentity': 'पहचान (pub:nonce)',
+      'admin.colStatus': 'स्थिति',
+      'admin.colPayerObs': 'भुगतानकर्ता देखा गया',
+      'admin.colMerchantObs': 'मर्चेंट देखा गया',
+      'admin.colTime': 'समय',
+      'admin.colAction': 'क्रिया',
+      'admin.colDetails': 'विवरण',
+      'admin.loadingUsers': 'उपयोगकर्ता लोड हो रहे हैं...',
+      'admin.loadingRecon': 'मिलान लोड हो रहा है...',
+      'admin.loadingAudit': 'ऑडिट लॉग लोड हो रहे हैं...',
+      'admin.denied': '🔒 प्रवेश अस्वीकृत: एडमिन भूमिका आवश्यक है।',
+      'admin.flagged': 'फ़्लैग किया गया',
+      'admin.observed': '✓ देखा गया',
+      'admin.system': 'सिस्टम',
+    },
+    te: {
+      'net.online': 'ఆన్‌లైన్',
+      'net.offline': 'ఆఫ్‌లైన్',
+      'header.toggleTheme': 'థీమ్ మార్చండి',
+      'nav.home': 'హోమ్',
+      'nav.receive': 'స్వీకరించు',
+      'nav.scan': 'QR స్కాన్',
+      'nav.history': 'చరిత్ర',
+      'nav.profile': 'ప్రొఫైల్',
+      'nav.admin': 'అడ్మిన్',
+      'landing.title': 'Air-UPI కు స్వాగతం',
+      'landing.desc': 'క్రిప్టోగ్రాఫిక్ Ed25519 సంతకాలతో జీరో-RF సిమ్యులేటెడ్ ఆఫ్‌లైన్ UPI చెల్లింపులు. లావాదేవీలు ప్రారంభించడానికి సైన్ ఇన్ చేయండి లేదా ఖాతా సృష్టించండి.',
+      'home.walletLabel': 'సిమ్యులేటెడ్ వాలెట్ · జీరో-RF ఆప్టికల్',
+      'home.roleWalletLabel': '{role} వాలెట్ · జీరో-RF ఆప్టికల్',
+      'home.balanceHidden': 'బ్యాలెన్స్ దాచబడింది',
+      'home.hideShow': 'దాచు / చూపు',
+      'home.viewBalance': 'బ్యాలెన్స్ చూడండి',
+      'home.hideBalance': 'బ్యాలెన్స్ దాచండి',
+      'home.available': 'అందుబాటులో',
+      'home.pendingOut': 'పెండింగ్ చెల్లింపు',
+      'home.pendingIn': 'రావాల్సిన మొత్తం',
+      'home.recentActivity': 'ఇటీవలి కార్యకలాపాలు',
+      'home.viewAll': 'అన్నీ చూడండి →',
+      'home.availableValue': 'అందుబాటులో: {val}',
+      'home.enterPinPrompt': 'మీ బ్యాలెన్స్ చూడటానికి 4–6 అంకెల UPI PIN నమోదు చేయండి.',
+      'home.signInActivity': 'మీ ఇటీవలి కార్యకలాపాలను చూడటానికి దయచేసి సైన్ ఇన్ చేయండి.',
+      'home.signInLedger': 'మీ లావాదేవీల పట్టికను చూడటానికి దయచేసి సైన్ ఇన్ చేయండి.',
+      'qa.send': 'పంపండి',
+      'qa.receive': 'స్వీకరించండి',
+      'qa.scan': 'QR స్కాన్',
+      'qa.history': 'చరిత్ర',
+      'tx.none': 'ఇంకా ఎలాంటి లావాదేవీలు నమోదు కాలేదు',
+      'tx.to': 'పంపబడింది: {payee}',
+      'tx.from': 'స్వీకరించబడింది: {payer}',
+      'tx.nonceMeta': 'నాన్స్ #{nonce} · {time}',
+      'tx.showReceiptQr': 'రసీదు QR చూపండి',
+      'tx.signReceiptQr': 'రసీదు QR సంతకం చేయండి',
+      'tx.scanVoucherQr': 'వౌచర్ QR స్కాన్ చేయండి',
+      'tx.status.conflict': 'తిరస్కరించబడింది — విభేదం ⚠',
+      'tx.status.expired': 'గడువు ముగిసింది ⏱',
+      'tx.status.cancelled': 'రద్దు చేయబడింది ✕',
+      'tx.status.insufficient': 'తిరస్కరించబడింది — సరిపోని నిల్వ ✕',
+      'tx.status.rejected': 'తిరస్కరించబడింది ✕',
+      'tx.status.superseded': 'తిరస్కరించబడింది (పాతది) ✕',
+      'tx.status.settled': 'బ్యాంక్ సెటిల్ అయింది ✓',
+      'tx.status.awaitingBank': 'అప్‌లోడ్ అయింది — బ్యాంక్ కోసం వేచి ఉంది ⏳',
+      'tx.status.offlinePending': 'ఆఫ్‌లైన్ — పెండింగ్‌లో ⏳',
+      'send.title': 'డబ్బు పంపండి',
+      'send.lockTitle': '🔒 సింగిల్-పెండింగ్-పేమెంట్ లాక్ యాక్టివ్',
+      'send.lockDetails': '{payee} కు ₹{amount} చెల్లింపు (నాన్స్ #{nonce}, {state}) రిజర్వ్ చేయబడింది. సర్వర్ నుండి SETTLED/REJECTED/EXPIRED నిర్ధారణ వచ్చే వరకు కొత్త QR తయారు చేయడం లాక్ చేయబడింది.',
+      'send.receiptVerifiedState': 'రసీదు ధృవీకరించబడింది — బ్యాంక్ సెటిల్మెంట్ పెండింగ్‌లో ఉంది',
+      'send.recipients': 'నమోదైన గ్రహీతలు:',
+      'send.payeeVpa': 'గ్రహీత VPA',
+      'send.amountLabel': 'మొత్తం (INR పూర్తి రూపాయలు)',
+      'send.noteLabel': 'గమనిక (ఐచ్ఛికం)',
+      'send.notePlaceholder': 'క్యాంటీన్ / టీ / భోజనం',
+      'send.passwordLabel': 'సైనింగ్ పాస్‌వర్డ్ (ఖాతా పాస్‌వర్డ్)',
+      'send.passwordPlaceholder': 'మీ ఖాతా పాస్‌వర్డ్ నమోదు చేయండి',
+      'send.generateBtn': 'సంతకం చేసిన చెల్లింపు QR రూపొందించండి',
+      'send.qrReady': '✓ సంతకం చేసిన Ed25519 వౌచర్ స్కాన్‌కు సిద్ధంగా ఉంది',
+      'send.limitsNotice': 'ఆఫ్‌లైన్ పరిమితి: ₹{cap}/వౌచర్ · 24గం పరిమితి: ₹{lim}',
+      'receive.title': 'డబ్బు స్వీకరించండి',
+      'receive.subtitle': 'ఈ ఆప్టికల్ QR కోడ్‌ను పంపేవారికి చూపండి',
+      'receive.openScan': '📷 వౌచర్ అంగీకరించడానికి కెమెరా స్కానర్ తెరవండి',
+      'receive.incoming': 'వస్తున్న చెల్లింపులు',
+      'receive.none': 'ఇంకా ఎలాంటి వస్తున్న వౌచర్లు నమోదు కాలేదు',
+      'receive.signInPrompt': 'మీ వ్యక్తిగత Receive QR రూపొందించడానికి సైన్ ఇన్ చేయండి',
+      'scan.title': 'ఎయిర్-గ్యాప్ ఆప్టికల్ స్కానర్',
+      'scan.sensor': 'ఆప్టికల్ సెన్సార్',
+      'scan.standby': 'సిద్ధంగా ఉంది (స్టాండ్‌బై)',
+      'scan.scanning': 'స్కాన్ అవుతోంది...',
+      'scan.unavailable': 'అందుబాటులో లేదు',
+      'scan.startCam': 'కెమెరా స్కానర్ ప్రారంభించండి',
+      'scan.stopCam': 'కెమెరా స్కానర్ ఆపండి',
+      'scan.camError': 'ఈ పరికరంలో కెమెరా అనుమతి నిరాకరించబడింది లేదా అందుబాటులో లేదు.',
+      'scan.testTitle': '🛠️ ఆటోమేటెడ్ టెస్ట్ / సిమ్యులేషన్ టూల్',
+      'scan.testDesc': 'భౌతిక కెమెరా లేని ఆటోమేటెడ్ పరీక్షల కోసం:',
+      'scan.testBtn': '⚡ త్వరిత టెస్ట్ స్కాన్ (తాజా మింటెడ్)',
+      'hist.title': 'లావాదేవీల పట్టిక',
+      'hist.reset': 'లోకల్ వ్యూ రీసెట్ చేయండి',
+      'hist.all': 'అన్నీ',
+      'hist.sent': 'పంపినవి',
+      'hist.received': 'స్వీకరించినవి',
+      'hist.settled': 'సెటిల్ అయినవి',
+      'hist.none': 'ఎలాంటి రికార్డులు లేవు',
+      'hist.noMatch': 'ఫిల్టర్‌కు సరిపోయే రికార్డులు లేవు',
+      'profile.title': 'నా ఖాతా ప్రొఫైల్',
+      'profile.guestName': 'అతిథి (సైన్ అవుట్)',
+      'profile.guestRole': 'అతిథి',
+      'profile.balanceLabel': 'సిమ్యులేటెడ్ బ్యాలెన్స్:',
+      'profile.deviceIdLabel': 'పరికరం ID:',
+      'profile.signingKeyLabel': 'సైనింగ్ కీ:',
+      'profile.languageLabel': '🌐 భాష',
+      'profile.changeLanguageBtn': 'భాష మార్చండి',
+      'profile.adminBtn': '🛡️ NPCI స్విచ్ అడ్మిన్ కన్సోల్ తెరవండి',
+      'profile.langChanged': 'భాష తెలుగులోకి మార్చబడింది',
+      'profile.voiceOn': '🔊 వాయిస్ అలర్ట్‌లు: ఆన్',
+      'profile.voiceOff': '🔇 వాయిస్ అలర్ట్‌లు: ఆఫ్',
+      'profile.replayGuide': '🧭 గైడ్ మళ్లీ చూడండి',
+      'onboard.skip': 'దాటవేయి',
+      'onboard.back': 'వెనుకకు',
+      'onboard.next': 'తర్వాత →',
+      'onboard.done': 'పూర్తి ✓',
+      'onboard.s1.title': '1. ఒకసారి ఆన్‌లైన్‌లో సైన్ ఇన్ చేయండి',
+      'onboard.s1.body': 'మీ ఎన్‌క్రిప్టెడ్ Ed25519 సైనింగ్ కీ IndexedDBలో సురక్షితంగా సేవ్ అయ్యేలా ఆన్‌లైన్‌లో ఉన్నప్పుడు ఒకసారి సైన్ ఇన్ చేయండి.',
+      'onboard.s2.title': '2. QR ద్వారా ఆఫ్‌లైన్ చెల్లింపు',
+      'onboard.s2.body': 'ఇంటర్నెట్ లేకపోయినా UPI PIN తో సంతకం చేసిన v2 చెల్లింపు QR రూపొందించండి. ఒకసారి ఒక పెండింగ్ చెల్లింపు మాత్రమే అనుమతించబడుతుంది.',
+      'onboard.s3.title': '3. ధృవీకరించి రసీదు QR చూపండి',
+      'onboard.s3.body': 'మర్చెంట్ వౌచర్‌ను ఆఫ్‌లైన్‌లో ధృవీకరించి సంతకం చేసిన రసీదు QR చూపిస్తారు. దాన్ని మళ్లీ స్కాన్ చేయండి.',
+      'onboard.s4.title': '4. ఆటో-సింక్ & వాయిస్ అలర్ట్‌లు',
+      'onboard.s4.body': 'ఏ ఫోన్ ఆన్‌లైన్‌కు వచ్చినా చెల్లింపు ఆటోమేటిక్‌గా సెటిల్ అవుతుంది. ప్రొఫైల్‌లో ఇంగ్లీష్, హిందీ లేదా తెలుగు మార్చుకోండి.',
+      'auth.modalTitle': 'ఖాతా ధృవీకరణ',
+      'auth.signIn': 'సైన్ ఇన్',
+      'auth.createAccount': 'ఖాతా సృష్టించండి',
+      'auth.signInRegister': 'సైన్ ఇన్ / నమోదు',
+      'auth.switchAccount': 'ఖాతా మార్చండి',
+      'auth.signOut': 'సైన్ అవుట్',
+      'auth.notSignedIn': 'సైన్ ఇన్ చేయలేదు',
+      'auth.usernameOrVpa': 'యూజర్‌నేమ్ లేదా VPA',
+      'auth.usernamePlaceholder': 'ఉదా. sender లేదా sender@airupi',
+      'auth.password': 'పాస్‌వర్డ్',
+      'auth.passwordPlaceholder': 'పాస్‌వర్డ్ నమోదు చేయండి',
+      'auth.fullName': 'పూర్తి పేరు',
+      'auth.fullNamePlaceholder': 'ఉదా. Maya Iyer',
+      'auth.username': 'యూజర్‌నేమ్',
+      'auth.regUsernamePlaceholder': 'ఉదా. maya',
+      'auth.regPasswordLabel': 'పాస్‌వర్డ్ (కనీసం 6 అక్షరాలు)',
+      'auth.regPasswordPlaceholder': 'పాస్‌వర్డ్ ఎంచుకోండి',
+      'auth.createAccountDemo': 'ఖాతా సృష్టించండి (₹10,000 డెమో బ్యాలెన్స్)',
+      'success.title': 'చెల్లింపు ఆఫ్‌లైన్‌లో ధృవీకరించబడింది',
+      'success.subtitle': 'చెల్లింపు ఆఫ్‌లైన్‌లో ధృవీకరించబడింది — సమన్వయం కోసం వేచి ఉంది.',
+      'success.amount': 'మొత్తం:',
+      'success.payer': 'చెల్లింపుదారు:',
+      'success.nonce': 'నాన్స్:',
+      'success.time': 'సమయం:',
+      'success.verification': 'ధృవీకరణ:',
+      'success.match': 'ED25519 మ్యాచ్ ✓',
+      'success.scanNext': 'తర్వాత స్కాన్ చేయండి',
+      'admin.title': 'అడ్మిన్ నిర్వహణ స్విచ్',
+      'admin.refresh': '↻ రిఫ్రెష్',
+      'admin.users': 'వినియోగదారులు',
+      'admin.payerSyncs': 'చెల్లింపుదారు సింక్‌లు',
+      'admin.merchantSyncs': 'మర్చెంట్ సింక్‌లు',
+      'admin.conflicts': 'విభేదాలు',
+      'admin.demoAccounts': 'నమోదైన డెమో ఖాతాలు',
+      'admin.reconTitle': 'సమన్వయం & డబుల్-స్పెండ్ స్థితి',
+      'admin.auditTitle': 'భద్రతా ఆడిట్ ట్రెయిల్',
+      'admin.colUser': 'వినియోగదారు',
+      'admin.colRole': 'పాత్ర',
+      'admin.colVpa': 'VPA',
+      'admin.colBalance': 'బ్యాలెన్స్',
+      'admin.colBoundKey': 'బౌండ్ కీ',
+      'admin.colIdentity': 'గుర్తింపు (pub:nonce)',
+      'admin.colStatus': 'స్థితి',
+      'admin.colPayerObs': 'చెల్లింపుదారు గమనించబడింది',
+      'admin.colMerchantObs': 'మర్చెంట్ గమనించబడింది',
+      'admin.colTime': 'సమయం',
+      'admin.colAction': 'చర్య',
+      'admin.colDetails': 'వివరాలు',
+      'admin.loadingUsers': 'వినియోగదారులు లోడ్ అవుతున్నారు...',
+      'admin.loadingRecon': 'సమన్వయం లోడ్ అవుతోంది...',
+      'admin.loadingAudit': 'ఆడిట్ లాగ్‌లు లోడ్ అవుతున్నాయి...',
+      'admin.denied': '🔒 అనుమతి నిరాకరించబడింది: అడ్మిన్ పాత్ర అవసరం.',
+      'admin.flagged': 'ఫ్లాగ్ చేయబడింది',
+      'admin.observed': '✓ గమనించబడింది',
+      'admin.system': 'సిస్టమ్',
+    },
+  });
+
+  function normalizeLang(lang) {
+    const code = String(lang || '').toLowerCase();
+    return LANG_ORDER.includes(code) ? code : 'en';
+  }
+
+  let currentLang = normalizeLang(localStorage.getItem('airupi_lang') || 'en');
+
+  function t(key, vars = null) {
+    const dict = I18N[currentLang] || I18N.en;
+    let text = dict[key] !== undefined ? dict[key] : (I18N.en[key] !== undefined ? I18N.en[key] : key);
+    if (vars && typeof vars === 'object') {
+      for (const [k, v] of Object.entries(vars)) {
+        text = text.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+      }
+    }
+    return text;
+  }
+
+  function applyTranslations() {
+    if (document.documentElement) {
+      document.documentElement.lang = currentLang;
+    }
+    document.querySelectorAll('[data-i18n]').forEach((node) => {
+      const key = node.dataset ? node.dataset.i18n : null;
+      if (key) node.textContent = t(key);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((node) => {
+      const key = node.dataset ? node.dataset.i18nPlaceholder : null;
+      if (key) node.placeholder = t(key);
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach((node) => {
+      const key = node.dataset ? node.dataset.i18nAria : null;
+      if (key && typeof node.setAttribute === 'function') node.setAttribute('aria-label', t(key));
+    });
+    document.querySelectorAll('#languageSwitcher button[data-lang]').forEach((btn) => {
+      if (btn.classList) btn.classList.toggle('on', btn.dataset.lang === currentLang);
+    });
+  }
+
+  function refreshTranslatedDynamicUI() {
+    updateNetworkBadge(navigator.onLine);
+    if (currentUser) {
+      setText('topUserName', (currentUser.name || currentUser.username).split(' ')[0]);
+      setText('walletRoleLabel', t('home.roleWalletLabel', { role: (currentUser.role || 'user').toUpperCase() }));
+      setText('profileSignInBtn', t('auth.switchAccount'));
+      const limitsNotice = document.getElementById('sendLimitsNotice');
+      if (limitsNotice) {
+        const cap = currentUser.per_voucher_cap || OFFLINE_PER_VOUCHER_CAP_DEFAULT;
+        const lim = currentUser.offline_limit || OFFLINE_SPENDING_LIMIT_DEFAULT;
+        limitsNotice.textContent = t('send.limitsNotice', {
+          cap: cap.toLocaleString('en-IN'),
+          lim: lim.toLocaleString('en-IN'),
+        });
+      }
+      renderBalance();
+      updateProfileView();
+      updateReceiveQrDisplay();
+    } else {
+      renderSignedOutUI();
+    }
+    const camBtn = document.getElementById('btnToggleCam');
+    const camStatus = document.getElementById('camStatus');
+    if (camBtn) camBtn.textContent = scannerStream ? t('scan.stopCam') : t('scan.startCam');
+    if (camStatus && camStatus.style.color !== 'var(--warn)') {
+      camStatus.textContent = scannerStream ? t('scan.scanning') : t('scan.standby');
+    }
+    renderSendLockState();
+    renderHomeActivity();
+    renderFullLedger();
+    updateVoiceButtonLabel();
+    if (!document.getElementById('onboardingModal')?.classList.contains('hidden')) {
+      renderOnboardingStep();
+    }
+  }
+
+  function setLanguage(lang, showNotice = true) {
+    currentLang = normalizeLang(lang);
+    try {
+      localStorage.setItem('airupi_lang', currentLang);
+    } catch (_) {}
+    applyTranslations();
+    refreshTranslatedDynamicUI();
+    if (showNotice) {
+      showBanner(t('profile.langChanged'), 'ok', 2200);
+    }
+  }
+
+  function cycleLanguage() {
+    const idx = LANG_ORDER.indexOf(currentLang);
+    const next = LANG_ORDER[(idx + 1) % LANG_ORDER.length];
+    setLanguage(next, true);
+  }
+
+  // Voice alerts (TTS) using browser Web Speech API with graceful fallback when te-IN/hi-IN voice is unavailable
+  const TTS_LANG_MAP = Object.freeze({ en: 'en-IN', hi: 'hi-IN', te: 'te-IN' });
+  let voiceEnabled = localStorage.getItem('airupi_voice_alerts') !== '0';
+
+  function updateVoiceButtonLabel() {
+    const btn = document.getElementById('btnToggleVoice');
+    if (btn) btn.textContent = voiceEnabled ? t('profile.voiceOn') : t('profile.voiceOff');
+  }
+
+  function speakAlert(text) {
+    if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+      return;
+    }
+    try {
+      const synth = window.speechSynthesis;
+      if (!synth) return;
+      synth.cancel();
+      const targetTag = TTS_LANG_MAP[currentLang] || 'en-IN';
+      const utt = new SpeechSynthesisUtterance(String(text || '').replace(/[^\p{L}\p{N}\s.,₹!?-]/gu, ' ').trim());
+      const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+      const exact = voices.find((v) => v.lang && v.lang.toLowerCase() === targetTag.toLowerCase());
+      const prefix = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(currentLang));
+      const fallback = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
+      if (exact) {
+        utt.voice = exact;
+        utt.lang = exact.lang;
+      } else if (prefix) {
+        utt.voice = prefix;
+        utt.lang = prefix.lang;
+      } else if (fallback) {
+        utt.voice = fallback;
+        utt.lang = fallback.lang;
+      } else {
+        utt.lang = targetTag;
+      }
+      utt.rate = 0.96;
+      synth.speak(utt);
+    } catch (_) {}
+  }
+
+  function toggleVoiceAlerts() {
+    voiceEnabled = !voiceEnabled;
+    try { localStorage.setItem('airupi_voice_alerts', voiceEnabled ? '1' : '0'); } catch (_) {}
+    updateVoiceButtonLabel();
+    if (voiceEnabled) {
+      speakAlert(t('profile.langChanged'));
+    }
+  }
+
+  // First-run replayable 4-step onboarding guide
+  let onboardStep = 0;
+  const ONBOARD_STEP_COUNT = 4;
+
+  function renderOnboardingStep() {
+    const stepNum = Math.max(0, Math.min(ONBOARD_STEP_COUNT - 1, onboardStep));
+    onboardStep = stepNum;
+    setText('onboardStepBadge', `${stepNum + 1} / ${ONBOARD_STEP_COUNT}`);
+    setText('onboardTitle', t(`onboard.s${stepNum + 1}.title`));
+    setText('onboardBody', t(`onboard.s${stepNum + 1}.body`));
+    const backBtn = document.getElementById('onboardBackBtn');
+    const nextBtn = document.getElementById('onboardNextBtn');
+    if (backBtn) backBtn.disabled = stepNum === 0;
+    if (nextBtn) nextBtn.textContent = stepNum === ONBOARD_STEP_COUNT - 1 ? t('onboard.done') : t('onboard.next');
+  }
+
+  function openOnboarding(startAt = 0) {
+    onboardStep = startAt;
+    renderOnboardingStep();
+    document.getElementById('onboardingModal')?.classList.remove('hidden');
+  }
+
+  function closeOnboarding() {
+    document.getElementById('onboardingModal')?.classList.add('hidden');
+    try { localStorage.setItem('airupi_onboarding_done', '1'); } catch (_) {}
+  }
 
   const TERMINAL_STATES = new Set([
     'settled',
@@ -202,6 +875,7 @@
     if (!banner) return;
     banner.textContent = String(text);
     banner.classList.remove('hidden');
+    if (kind === 'ok') speakAlert(text);
     if (kind === 'ok') {
       banner.style.background = 'rgba(52, 211, 153, 0.14)';
       banner.style.color = 'var(--ok)';
@@ -1032,11 +1706,13 @@
 
     if (banner) banner.classList.remove('hidden');
     if (bannerText) {
-      const stateLabel = lock.has_receipt ? 'Receipt Verified — Pending Bank Settlement' : (lock.state || 'VOUCHER_ISSUED');
-      bannerText.textContent =
-        `Payment of ₹${(lock.amount || 0).toLocaleString('en-IN')} to ${lock.payee_vpa || 'recipient'} ` +
-        `(Nonce #${lock.nonce}, ${stateLabel}) is reserved. ` +
-        `Generating a new QR is locked (even across reloads or QR expiry) until server SETTLED/REJECTED/EXPIRED confirmation.`;
+      const stateLabel = lock.has_receipt ? t('send.receiptVerifiedState') : (lock.state || 'VOUCHER_ISSUED');
+      bannerText.textContent = t('send.lockDetails', {
+        amount: (lock.amount || 0).toLocaleString('en-IN'),
+        payee: lock.payee_vpa || 'recipient',
+        nonce: lock.nonce,
+        state: stateLabel,
+      });
     }
     if (cancelBtn) {
       cancelBtn.classList.toggle('hidden', Boolean(lock.has_receipt || lock.source !== 'server'));
@@ -1322,9 +1998,9 @@
     if (video) video.srcObject = null;
     const btn = document.getElementById('btnToggleCam');
     const camStatus = document.getElementById('camStatus');
-    if (btn) btn.textContent = 'START CAMERA SCANNER';
+    if (btn) btn.textContent = t('scan.startCam');
     if (camStatus) {
-      camStatus.textContent = 'STANDBY';
+      camStatus.textContent = t('scan.standby');
       camStatus.style.color = 'var(--mu)';
     }
   }
@@ -1408,7 +2084,7 @@
   function navGo(view) {
     if (view === 'qr') view = 'scan';
     if (view === 'admin' && (!currentUser || currentUser.role !== 'admin')) {
-      showBanner('🔒 Access Denied: Administrator role required.', 'danger', 3000);
+      showBanner(t('admin.denied'), 'danger', 3000);
       view = 'home';
     }
     if (view !== 'home') {
@@ -1485,7 +2161,7 @@
     if (pinInp) pinInp.value = '';
     const pinRes = document.getElementById('pinBalanceResult');
     if (pinRes) pinRes.textContent = '';
-    setText('btnToggleBalance', 'View Balance');
+    setText('btnToggleBalance', t('home.viewBalance'));
     renderBalance();
   }
 
@@ -1497,12 +2173,12 @@
     const btnToggle = document.getElementById('btnToggleBalance');
     if (!elBal) return;
     if (!currentUser) {
-      elBal.textContent = 'Balance Hidden';
+      elBal.textContent = t('home.balanceHidden');
       if (statAvail) statAvail.textContent = '••••••';
       if (statOut) statOut.textContent = '••••••';
       if (statIn) statIn.textContent = '••••••';
-      if (btnToggle) btnToggle.textContent = 'View Balance';
-      setText('sendAvailableNotice', 'Available: ••••••');
+      if (btnToggle) btnToggle.textContent = t('home.viewBalance');
+      setText('sendAvailableNotice', t('home.availableValue', { val: '••••••' }));
       return;
     }
     if (!balanceVisible) {
@@ -1510,8 +2186,8 @@
       if (statAvail) statAvail.textContent = '••••••';
       if (statOut) statOut.textContent = '••••••';
       if (statIn) statIn.textContent = '••••••';
-      if (btnToggle) btnToggle.textContent = 'View Balance';
-      setText('sendAvailableNotice', 'Available: ••••••');
+      if (btnToggle) btnToggle.textContent = t('home.viewBalance');
+      setText('sendAvailableNotice', t('home.availableValue', { val: '••••••' }));
       return;
     }
     const balStr = '₹' + (currentUser.balance || 0).toLocaleString('en-IN');
@@ -1520,8 +2196,8 @@
     if (statAvail) statAvail.textContent = availStr;
     if (statOut) statOut.textContent = '₹' + (lastRevealedPendingOut || 0).toLocaleString('en-IN');
     if (statIn) statIn.textContent = '₹' + (lastRevealedPendingIn || 0).toLocaleString('en-IN');
-    if (btnToggle) btnToggle.textContent = 'Hide Balance';
-    setText('sendAvailableNotice', `Available: ${availStr}`);
+    if (btnToggle) btnToggle.textContent = t('home.hideBalance');
+    setText('sendAvailableNotice', t('home.availableValue', { val: availStr }));
   }
 
   function toggleBalanceVisibility() {
@@ -1545,7 +2221,7 @@
     }
     if (pinRes) {
       pinRes.style.color = 'var(--mu)';
-      pinRes.textContent = 'Enter your 4–6 digit UPI PIN to view your balance.';
+      pinRes.textContent = t('home.enterPinPrompt');
     }
   }
 
@@ -1555,20 +2231,20 @@
   }
 
   function renderSignedOutUI() {
-    setText('topUserName', 'Sign In');
+    setText('topUserName', t('auth.signIn'));
     document.getElementById('signedOutLandingCard')?.classList.remove('hidden');
-    setText('heroBalance', 'Balance Hidden');
-    setText('heroVpa', 'Not signed in');
-    setText('walletRoleLabel', 'SIMULATED WALLET · ZERO-RF OPTICAL');
+    setText('heroBalance', t('home.balanceHidden'));
+    setText('heroVpa', t('auth.notSignedIn'));
+    setText('walletRoleLabel', t('home.walletLabel'));
     setText('statAvailableBal', '••••••');
     setText('statPendingOut', '••••••');
     setText('statPendingIn', '••••••');
-    setText('btnToggleBalance', 'View Balance');
+    setText('btnToggleBalance', t('home.viewBalance'));
     document.getElementById('navAdminBtn')?.classList.add('hidden');
 
-    setText('profileName', 'Guest (Signed Out)');
-    setText('profileVpa', 'Not signed in');
-    setText('profileRole', 'GUEST');
+    setText('profileName', t('profile.guestName'));
+    setText('profileVpa', t('auth.notSignedIn'));
+    setText('profileRole', t('profile.guestRole'));
     setText('profileBalance', '••••••');
     setText('profileDeviceId', CURRENT_DEVICE_ID);
     setText('profilePubKey', '—');
@@ -1577,20 +2253,20 @@
     document.getElementById('adminAccessBtnWrap')?.classList.add('hidden');
     document.getElementById('profilePinCard')?.classList.add('hidden');
     document.getElementById('profileSignOutBtn')?.classList.add('hidden');
-    setText('profileSignInBtn', 'Sign In / Register');
+    setText('profileSignInBtn', t('auth.signInRegister'));
 
-    setText('staticQrVpa', 'Not signed in');
+    setText('staticQrVpa', t('auth.notSignedIn'));
     setText('staticQrPubPreview', '—');
     const receiveQrEl = document.getElementById('staticReceiveQr');
     if (receiveQrEl) {
       clearChildren(receiveQrEl);
       receiveQrEl.appendChild(
         el('div', { style: { padding: '24px 10px', color: 'var(--mu)', textAlign: 'center' } }, [
-          el('p', { text: 'Sign in to generate your personal Receive QR', style: { marginBottom: '10px', fontSize: '13px' } }),
+          el('p', { text: t('receive.signInPrompt'), style: { marginBottom: '10px', fontSize: '13px' } }),
           el('button', {
             type: 'button',
             className: 'btn btn-sm',
-            text: 'Sign In',
+            text: t('auth.signIn'),
             onClick: () => {
               toggleAccountModal(true);
               switchAuthTab('login');
@@ -1600,12 +2276,16 @@
       );
     }
 
-    setText('sendAvailableNotice', 'Available: ••••••');
+    setText('sendAvailableNotice', t('home.availableValue', { val: '••••••' }));
     setText('sendResultMsg', '');
     document.getElementById('voucherQrContainer')?.classList.add('hidden');
     renderSendLockState();
     renderHomeActivity();
     renderFullLedger();
+    updateVoiceButtonLabel();
+    if (!document.getElementById('onboardingModal')?.classList.contains('hidden')) {
+      renderOnboardingStep();
+    }
   }
 
   function updateProfileView() {
@@ -1637,14 +2317,14 @@
     }
     document.getElementById('signedOutLandingCard')?.classList.add('hidden');
     document.getElementById('profileSignOutBtn')?.classList.remove('hidden');
-    setText('profileSignInBtn', 'Switch Account');
+    setText('profileSignInBtn', t('auth.switchAccount'));
 
     const storedNonce = parseInt(localStorage.getItem('airupi_nonce_' + (currentUser.username || '')) || '0', 10);
     currentNonce = Math.max(0, storedNonce);
     setText('topUserName', (currentUser.name || currentUser.username).split(' ')[0]);
     setText('heroVpa', currentUser.vpa);
     setText('heroDeviceId', CURRENT_DEVICE_ID);
-    setText('walletRoleLabel', `${(currentUser.role || 'user').toUpperCase()} WALLET · ZERO-RF OPTICAL`);
+    setText('walletRoleLabel', t('home.roleWalletLabel', { role: (currentUser.role || 'user').toUpperCase() }));
     document.getElementById('navAdminBtn')?.classList.toggle('hidden', currentUser.role !== 'admin');
 
     const riskBanner = document.getElementById('riskFlagBanner');
@@ -1660,7 +2340,10 @@
     if (limitsNotice) {
       const cap = currentUser.per_voucher_cap || OFFLINE_PER_VOUCHER_CAP_DEFAULT;
       const lim = currentUser.offline_limit || OFFLINE_SPENDING_LIMIT_DEFAULT;
-      limitsNotice.textContent = `Offline cap: ₹${cap.toLocaleString('en-IN')}/voucher · 24h limit: ₹${lim.toLocaleString('en-IN')}`;
+      limitsNotice.textContent = t('send.limitsNotice', {
+        cap: cap.toLocaleString('en-IN'),
+        lim: lim.toLocaleString('en-IN'),
+      });
     }
     renderBalance();
     updateReceiveQrDisplay();
@@ -2501,11 +3184,7 @@
       const val = (document.getElementById('sendRecipient')?.value || '').trim().toLowerCase();
       if (verifiedMerchant && verifiedMerchant.vpa.toLowerCase() !== val) {
         verifiedMerchant = null;
-        document.getElementById('signingKeyStatusBanner')?.classList.add('hidden');
-    document.getElementById('retryEnrollWrap')?.classList.add('hidden');
-    const enrollPwd = document.getElementById('enrollKeyPassword');
-    if (enrollPwd) enrollPwd.value = '';
-    document.getElementById('verifiedMerchantCard')?.classList.add('hidden');
+        document.getElementById('verifiedMerchantCard')?.classList.add('hidden');
       }
     }
     const msgEl = document.getElementById('sendResultMsg');
@@ -2905,7 +3584,7 @@
     if (inList) {
       const incomingTxs = getMergedTransactions().filter((tx) => getTxDirection(tx).isIncoming);
       if (incomingTxs.length === 0) {
-        inList.replaceChildren(el('li', {}, el('small', { text: 'No incoming vouchers recorded yet' })));
+        inList.replaceChildren(el('li', {}, el('small', { text: t('receive.none') })));
       } else {
         inList.replaceChildren(...incomingTxs.slice(0, 6).map((tx) => renderTxRow(tx)));
       }
@@ -2938,19 +3617,19 @@
         if (typeof video.play === 'function') {
           try { await video.play(); } catch (_) {}
         }
-        if (btn) btn.textContent = 'STOP CAMERA SCANNER';
+        if (btn) btn.textContent = t('scan.stopCam');
         if (camStatus) {
-          camStatus.textContent = 'SCANNING...';
+          camStatus.textContent = t('scan.scanning');
           camStatus.style.color = 'var(--ok)';
         }
         requestAnimationFrame(scanTick);
       } catch (_) {
         if (camStatus && camGen === sessionGeneration) {
-          camStatus.textContent = 'UNAVAILABLE';
+          camStatus.textContent = t('scan.unavailable');
           camStatus.style.color = 'var(--warn)';
         }
         if (camGen === sessionGeneration && currentActiveView === 'scan' && !isScanningLocked) {
-          showBanner('Camera access denied or unavailable on this device.', 'danger', 3000);
+          showBanner(t('scan.camError'), 'danger', 3000);
         }
       }
     }
@@ -3488,7 +4167,7 @@
         } else {
           clearInterval(modalCountdownTimer);
           nextBtn.disabled = false;
-          nextBtn.textContent = 'SCAN NEXT';
+          nextBtn.textContent = t('success.scanNext');
         }
       }, 1000);
     }
@@ -3517,25 +4196,25 @@
   function makeStatusPill(status) {
     const st = String(status || 'pending').toLowerCase();
     const styles = {
-      conflict: { text: 'Rejected — Conflict ⚠', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      double_spend: { text: 'Rejected — Conflict ⚠', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      expired: { text: 'Expired ⏱', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      cancelled: { text: 'Cancelled ✕', color: 'var(--mu)', borderColor: 'var(--ln)', background: 'rgba(148, 163, 184, 0.12)' },
-      failed_insufficient_funds: { text: 'Rejected — Insufficient Funds ✕', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      rejected: { text: 'Rejected ✕', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      rejected_insufficient_funds: { text: 'Rejected — Insufficient Funds ✕', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      rejected_superseded: { text: 'Rejected (Superseded) ✕', color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
-      settled: { text: 'Bank Settled ✓', color: 'var(--ok)', borderColor: 'var(--ok)', background: 'rgba(52, 211, 153, 0.12)', fontWeight: '800' },
-      reconciled: { text: 'Uploaded — Awaiting Bank ⏳', color: 'var(--ac)', borderColor: 'var(--ac)', background: 'rgba(99, 102, 241, 0.12)' },
-      'verified offline': { text: 'Offline — Pending ⏳', color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
-      receipt_issued: { text: 'Offline — Pending ⏳', color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
-      pending_settlement: { text: 'Offline — Pending ⏳', color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
-      awaiting_payer: { text: 'Uploaded — Awaiting Bank ⏳', color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
-      missing_payer: { text: 'Uploaded — Awaiting Bank ⏳', color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
-      awaiting_recipient: { text: 'Uploaded — Awaiting Bank ⏳', color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
+      conflict: { text: t('tx.status.conflict'), color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
+      double_spend: { text: t('tx.status.conflict'), color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
+      expired: { text: t('tx.status.expired'), color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
+      cancelled: { text: t('tx.status.cancelled'), color: 'var(--mu)', borderColor: 'var(--ln)', background: 'rgba(148, 163, 184, 0.12)' },
+      failed_insufficient_funds: { text: t('tx.status.insufficient'), color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
+      rejected: { text: t('tx.status.rejected'), color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
+      rejected_insufficient_funds: { text: t('tx.status.insufficient'), color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
+      rejected_superseded: { text: t('tx.status.superseded'), color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-bg)' },
+      settled: { text: t('tx.status.settled'), color: 'var(--ok)', borderColor: 'var(--ok)', background: 'rgba(52, 211, 153, 0.12)', fontWeight: '800' },
+      reconciled: { text: t('tx.status.awaitingBank'), color: 'var(--ac)', borderColor: 'var(--ac)', background: 'rgba(99, 102, 241, 0.12)' },
+      'verified offline': { text: t('tx.status.offlinePending'), color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
+      receipt_issued: { text: t('tx.status.offlinePending'), color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
+      pending_settlement: { text: t('tx.status.offlinePending'), color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
+      awaiting_payer: { text: t('tx.status.awaitingBank'), color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
+      missing_payer: { text: t('tx.status.awaitingBank'), color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
+      awaiting_recipient: { text: t('tx.status.awaitingBank'), color: 'var(--warn)', borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' },
     };
     const cfg = styles[st] || {
-      text: 'Offline — Pending ⏳',
+      text: t('tx.status.offlinePending'),
       color: 'var(--warn)',
       borderColor: 'var(--warn)',
       background: 'rgba(245, 158, 11, 0.12)',
@@ -3560,11 +4239,11 @@
     if (isOutgoing) {
       sign = '−';
       color = 'var(--danger)';
-      counterparty = `To ${tx.payee || 'payee@airupi'}`;
+      counterparty = t('tx.to', { payee: tx.payee || 'payee@airupi' });
     } else if (isIncoming) {
       sign = '+';
       color = 'var(--ok)';
-      counterparty = `From ${tx.payer || 'payer@airupi'}`;
+      counterparty = t('tx.from', { payer: tx.payer || 'payer@airupi' });
     }
 
     const amt = (tx.amt || tx.amount || 0).toLocaleString('en-IN');
@@ -3575,7 +4254,7 @@
       actionNodes.push(el('button', {
         type: 'button',
         className: 'pill btn-sm',
-        text: 'Show Receipt QR',
+        text: t('tx.showReceiptQr'),
         style: { marginTop: '4px', color: 'var(--ok)', borderColor: 'var(--ok)', fontSize: '10px', cursor: 'pointer' },
         onClick: () => openMerchantReceiptModal(tx),
       }));
@@ -3583,7 +4262,7 @@
       actionNodes.push(el('button', {
         type: 'button',
         className: 'pill btn-sm',
-        text: 'Sign Receipt QR',
+        text: t('tx.signReceiptQr'),
         style: { marginTop: '4px', color: 'var(--warn)', borderColor: 'var(--warn)', fontSize: '10px', cursor: 'pointer' },
         onClick: () => openMerchantReceiptModal(tx),
       }));
@@ -3591,7 +4270,7 @@
       actionNodes.push(el('button', {
         type: 'button',
         className: 'pill btn-sm',
-        text: 'Scan Voucher QR',
+        text: t('tx.scanVoucherQr'),
         style: { marginTop: '4px', color: 'var(--ac)', borderColor: 'var(--ac)', fontSize: '10px', cursor: 'pointer' },
         onClick: () => {
           isScanningLocked = false;
@@ -3609,7 +4288,7 @@
         }),
         el('small', {
           className: 'mono',
-          text: `Nonce #${tx.n || tx.nonce || '--'} · ${ts}`,
+          text: t('tx.nonceMeta', { nonce: tx.n || tx.nonce || '--', time: ts }),
           style: { color: 'var(--mu)', fontSize: '11px' },
         }),
       ]),
@@ -3675,7 +4354,7 @@
       el('button', {
         type: 'button',
         className: 'btn btn-sm',
-        text: 'Sign In / Register',
+        text: t('auth.signInRegister'),
         onClick: () => {
           toggleAccountModal(true);
           switchAuthTab('login');
@@ -3688,12 +4367,12 @@
     const listEl = document.getElementById('homeTxList');
     if (!listEl) return;
     if (!currentUser) {
-      listEl.replaceChildren(makeSignedOutPrompt('Please sign in to view your recent activity.'));
+      listEl.replaceChildren(makeSignedOutPrompt(t('home.signInActivity')));
       return;
     }
     const combined = getMergedTransactions().slice(0, 4);
     if (combined.length === 0) {
-      listEl.replaceChildren(el('li', {}, el('small', { text: 'No transactions recorded yet' })));
+      listEl.replaceChildren(el('li', {}, el('small', { text: t('tx.none') })));
       return;
     }
     listEl.replaceChildren(...combined.map((tx) => renderTxRow(tx)));
@@ -3712,7 +4391,7 @@
     const listEl = document.getElementById('fullLedgerList');
     if (!listEl) return;
     if (!currentUser) {
-      listEl.replaceChildren(makeSignedOutPrompt('Please sign in to view your transaction ledger.'));
+      listEl.replaceChildren(makeSignedOutPrompt(t('home.signInLedger')));
       return;
     }
     let all = getMergedTransactions();
@@ -3721,7 +4400,7 @@
     if (histFilter === 'settled') all = all.filter((x) => (x.status || x.syncStatus || '').toLowerCase() === 'settled');
 
     if (all.length === 0) {
-      listEl.replaceChildren(el('li', {}, el('small', { text: 'No records matching filter' })));
+      listEl.replaceChildren(el('li', {}, el('small', { text: t('hist.noMatch') })));
       return;
     }
     listEl.replaceChildren(...all.map((tx) => renderTxRow(tx)));
@@ -3974,7 +4653,7 @@
     if (!badge) return;
     badge.replaceChildren(
       document.createTextNode('● '),
-      el('span', { className: 'net-text', text: isOnline ? 'Online' : 'Offline' })
+      el('span', { className: 'net-text', text: isOnline ? t('net.online') : t('net.offline') })
     );
     badge.style.color = isOnline ? 'var(--ok)' : 'var(--danger)';
     badge.style.borderColor = isOnline ? 'var(--ok)' : 'var(--danger)';
@@ -4007,7 +4686,7 @@
             el('td', {}, el('b', { text: '₹' + (u.balance || 0).toLocaleString('en-IN') })),
             el('td', {}, el('small', { text: String(u.pub_key || '').substring(0, 16) + '...' })),
             el('td', {}, u.is_flagged
-              ? el('span', { className: 'pill btn-sm', text: 'FLAGGED', style: { color: 'var(--danger)', borderColor: 'var(--danger)' } })
+              ? el('span', { className: 'pill btn-sm', text: t('admin.flagged'), style: { color: 'var(--danger)', borderColor: 'var(--danger)' } })
               : el('small', { text: 'OK', style: { color: 'var(--ok)' } })),
           ])
         );
@@ -4034,8 +4713,8 @@
           return el('tr', { className: 'mono' }, [
             el('td', {}, el('small', { text: String(r.identity || '').substring(0, 20) + '...' })),
             el('td', {}, el('b', { text: String(r.status || '').toUpperCase(), style: { color: stColor } })),
-            el('td', { text: r.status === 'missing_payer' ? '❌' : '✓ Observed' }),
-            el('td', { text: r.status === 'missing_merchant' ? '❌' : '✓ Observed' }),
+            el('td', { text: r.status === 'missing_payer' ? '❌' : t('admin.observed') }),
+            el('td', { text: r.status === 'missing_merchant' ? '❌' : t('admin.observed') }),
           ]);
         });
         rTbody.replaceChildren(...rows);
@@ -4048,7 +4727,7 @@
           el('tr', { className: 'mono' }, [
             el('td', {}, el('small', { text: new Date((l.timestamp || 0) * 1000).toLocaleTimeString() })),
             el('td', {}, el('b', { text: l.action })),
-            el('td', { text: l.username || 'System' }),
+            el('td', { text: l.username || t('admin.system') }),
             el('td', {}, el('small', { text: l.details })),
           ])
         );
@@ -4122,6 +4801,23 @@
     document.getElementById('hfSettled')?.addEventListener('click', () => setHistFilter('settled'));
 
     document.getElementById('btnOpenAdminFromProfile')?.addEventListener('click', () => navGo('admin'));
+    document.getElementById('btnCycleLanguage')?.addEventListener('click', cycleLanguage);
+    document.getElementById('btnToggleVoice')?.addEventListener('click', toggleVoiceAlerts);
+    document.getElementById('btnReplayOnboarding')?.addEventListener('click', () => openOnboarding(0));
+    document.getElementById('onboardSkipBtn')?.addEventListener('click', closeOnboarding);
+    document.getElementById('onboardBackBtn')?.addEventListener('click', () => {
+      if (onboardStep > 0) { onboardStep -= 1; renderOnboardingStep(); }
+    });
+    document.getElementById('onboardNextBtn')?.addEventListener('click', () => {
+      if (onboardStep < ONBOARD_STEP_COUNT - 1) { onboardStep += 1; renderOnboardingStep(); }
+      else closeOnboarding();
+    });
+    document.getElementById('onboardingModal')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeOnboarding();
+    });
+    document.querySelectorAll('#languageSwitcher button[data-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => setLanguage(btn.dataset.lang, true));
+    });
     document.getElementById('profileSignInBtn')?.addEventListener('click', () => toggleAccountModal(true));
     document.getElementById('profileSignOutBtn')?.addEventListener('click', () => void handleSignOut());
     document.getElementById('btnAdminRefresh')?.addEventListener('click', () => void refreshAdminData());
@@ -4149,8 +4845,14 @@
   async function init() {
     const savedTheme = localStorage.getItem('airupi_theme') || 'd';
     document.documentElement.dataset.t = savedTheme;
+    currentLang = normalizeLang(localStorage.getItem('airupi_lang') || 'en');
 
     bindEvents();
+    applyTranslations();
+    updateVoiceButtonLabel();
+    if (!localStorage.getItem('airupi_onboarding_done') && document.getElementById('onboardingModal')) {
+      openOnboarding(0);
+    }
     if (currentUser) {
       await hydrateAccountScopedStorage(currentUser);
       await refreshSigningKeyStateFromStorage();
@@ -4218,6 +4920,10 @@
     getLocalLedger,
     saveLocalLedger,
     txIdentity,
+    setLanguage,
+    getLanguage: () => currentLang,
+    speakAlert,
+    openOnboarding,
   });
 
   if (document.readyState === 'loading') {
